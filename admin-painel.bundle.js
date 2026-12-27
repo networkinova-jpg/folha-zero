@@ -99,6 +99,9 @@
           const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
           const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
           if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+          if (pages && (caminho === "/folha-zero/gestao.html" || caminho === "/folha-zero/gestao") || worker && (caminho === "/gestao.html" || caminho === "/gestao")) {
+            return { ok: true, redirectTo: estavel + "gestao.html" };
+          }
           return { ok: true, redirectTo: estavel };
         }
         function podeIniciarGoogle(location2) {
@@ -21511,15 +21514,18 @@ ${suffix}`;
     if (!empresasR.ok) return mostrar(empresasR.tipo);
     cacheListas.empresas = empresasR.data || [];
     desenharEmpresas(supabase);
-    desenharConviteGestor(convites);
-    desenharLicencas(supabase);
     const pessoasR = await chamar("painel_listar_pessoas");
     if (!pessoasR.ok) return mostrar(pessoasR.tipo);
     cacheListas.pessoas = pessoasR.data || [];
     desenharPessoas();
+    const ativosR = await chamar("painel_listar_usuarios_ativos");
+    if (!ativosR.ok && (ativosR.tipo === "recusa" || ativosR.tipo === "sessao_expirada")) return mostrar(ativosR.tipo);
+    desenharAtivos(ativosR);
     const convitesR = await chamar("painel_listar_convites");
     if (!convitesR.ok) return mostrar(convitesR.tipo);
     const convites = convitesR.data;
+    desenharConviteGestor(convites);
+    desenharLicencas(supabase);
     const caixaConvites = $("lista-convites");
     caixaConvites.replaceChildren();
     if (!(convites || []).length) vazio(caixaConvites, "Nenhum convite ainda. Crie um c\xF3digo e envie voc\xEA mesmo.");
@@ -21642,7 +21648,6 @@ ${suffix}`;
       nome.textContent = item.email || "Sem e-mail";
       bloco.appendChild(nome);
       bloco.appendChild(selo(rotuloConvite(item.status)));
-      bloco.appendChild(linha([item.codigo || ""]));
       lista.appendChild(bloco);
     });
   }
@@ -21743,6 +21748,46 @@ ${suffix}`;
       caixa.appendChild(bloco);
     });
   }
+  function desenharAtivos(resultado) {
+    const caixa = $("lista-usuarios-ativos");
+    caixa.replaceChildren();
+    if (!resultado.ok) {
+      vazio(caixa, "N\xE3o foi poss\xEDvel carregar os usu\xE1rios ativos agora. Atualize o painel para tentar de novo.");
+      return;
+    }
+    const lista = resultado.data || [];
+    if (!lista.length) {
+      vazio(caixa, "Nenhum usu\xE1rio ativo nos \xFAltimos 30 dias.");
+      return;
+    }
+    lista.forEach((item) => {
+      const bloco = cartao();
+      const email = document.createElement("b");
+      email.style.overflowWrap = "anywhere";
+      email.textContent = item.email || "Sem e-mail";
+      bloco.appendChild(email);
+      bloco.appendChild(linha(["Papel: " + (item.papel || "Usu\xE1rio"), "Empresa: " + (item.empresa || "Sem empresa")]));
+      if (item.ultimo_acesso) {
+        const data = new Date(item.ultimo_acesso);
+        bloco.appendChild(linha(["\xDAltimo acesso: " + data.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) + " (hor\xE1rio de Bras\xEDlia)"]));
+      }
+      caixa.appendChild(bloco);
+    });
+  }
+  function alternarAtivos() {
+    const caixa = $("detalhes-usuarios-ativos");
+    const abrir = caixa.classList.contains("hidden");
+    caixa.classList.toggle("hidden", !abrir);
+    $("kpi-ativas").setAttribute("aria-expanded", abrir ? "true" : "false");
+    if (abrir) caixa.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  $("kpi-ativas").addEventListener("click", alternarAtivos);
+  $("kpi-ativas").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      alternarAtivos();
+    }
+  });
   function botao(rotulo, aoClicar) {
     const el = document.createElement("button");
     el.type = "button";
@@ -21910,7 +21955,7 @@ ${suffix}`;
       criado = await criarChamada(supabase)("painel_criar_empresa", { p_nome: nome, p_email: email });
     }
     if (!criado.ok) return mostrar(criado.tipo);
-    texto("st-gestor", "Convite enviado. C\xF3digo: " + (criado.data && criado.data.codigo) + ". O status fica enviado at\xE9 o gestor aceitar.");
+    texto("st-gestor", "Convite criado. O gestor entra na Gest\xE3o com Google usando " + email + " e toca em Aceitar. Depois, confirme em Pedidos. Nenhum e-mail foi enviado, ent\xE3o avise o gestor.");
     await carregar(supabase);
   });
   $("form-empresa").addEventListener("submit", async (ev) => {
@@ -21926,7 +21971,7 @@ ${suffix}`;
       p_email: $("emp-email").value
     });
     if (!criado.ok) return mostrar(criado.tipo);
-    texto("st-empresa", "Empresa criada. C\xF3digo do gerente: " + (criado.data && criado.data.codigo));
+    texto("st-empresa", "Empresa criada. O gestor entra na Gest\xE3o com Google usando " + $("emp-email").value.trim() + " e toca em Aceitar. Depois, confirme em Pedidos.");
     await carregar(supabase);
   });
   $("btn-sair").addEventListener("click", sair);

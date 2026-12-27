@@ -567,6 +567,16 @@ async function iniciar() {
     await pintarConta(sessao);
     await depoisDoLogin(supabase);
   } else {
+    let retornando = false;
+    const escuta = supabase.auth.onAuthStateChange((evento, novaSessao) => {
+      if (evento !== 'SIGNED_IN' || !novaSessao || retornando) return;
+      retornando = true;
+      setTimeout(() => {
+        escuta.data.subscription.unsubscribe();
+        const volta = L.destinoDaVolta(window.location);
+        if (volta) window.location.replace(volta);
+      }, 0);
+    });
     await pintarConta(null);
     await conferirLicenca(supabase);
   }

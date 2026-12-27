@@ -198,15 +198,18 @@ async function carregar(supabase) {
   if (!empresasR.ok) return mostrar(empresasR.tipo);
   cacheListas.empresas = empresasR.data || [];
   desenharEmpresas(supabase);
-  desenharConviteGestor(convites);
-  desenharLicencas(supabase);
   const pessoasR = await chamar('painel_listar_pessoas');
   if (!pessoasR.ok) return mostrar(pessoasR.tipo);
   cacheListas.pessoas = pessoasR.data || [];
   desenharPessoas();
+  const ativosR = await chamar('painel_listar_usuarios_ativos');
+  if (!ativosR.ok && (ativosR.tipo === 'recusa' || ativosR.tipo === 'sessao_expirada')) return mostrar(ativosR.tipo);
+  desenharAtivos(ativosR);
   const convitesR = await chamar('painel_listar_convites');
   if (!convitesR.ok) return mostrar(convitesR.tipo);
   const convites = convitesR.data;
+  desenharConviteGestor(convites);
+  desenharLicencas(supabase);
   const caixaConvites = $('lista-convites');
   caixaConvites.replaceChildren();
   if (!(convites || []).length) vazio(caixaConvites, 'Nenhum convite ainda. Crie um código e envie você mesmo.');
@@ -336,7 +339,6 @@ function desenharConviteGestor(convites) {
     nome.textContent = item.email || 'Sem e-mail';
     bloco.appendChild(nome);
     bloco.appendChild(selo(rotuloConvite(item.status)));
-    bloco.appendChild(linha([item.codigo || '']));
     lista.appendChild(bloco);
   });
 }
@@ -440,6 +442,42 @@ function desenharPessoas() {
     caixa.appendChild(bloco);
   });
 }
+
+function desenharAtivos(resultado) {
+  const caixa = $('lista-usuarios-ativos');
+  caixa.replaceChildren();
+  if (!resultado.ok) {
+    vazio(caixa, 'Não foi possível carregar os usuários ativos agora. Atualize o painel para tentar de novo.');
+    return;
+  }
+  const lista = resultado.data || [];
+  if (!lista.length) { vazio(caixa, 'Nenhum usuário ativo nos últimos 30 dias.'); return; }
+  lista.forEach((item) => {
+    const bloco = cartao();
+    const email = document.createElement('b');
+    email.style.overflowWrap = 'anywhere';
+    email.textContent = item.email || 'Sem e-mail';
+    bloco.appendChild(email);
+    bloco.appendChild(linha(['Papel: ' + (item.papel || 'Usuário'), 'Empresa: ' + (item.empresa || 'Sem empresa')]));
+    if (item.ultimo_acesso) {
+      const data = new Date(item.ultimo_acesso);
+      bloco.appendChild(linha(['Último acesso: ' + data.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) + ' (horário de Brasília)']));
+    }
+    caixa.appendChild(bloco);
+  });
+}
+
+function alternarAtivos() {
+  const caixa = $('detalhes-usuarios-ativos');
+  const abrir = caixa.classList.contains('hidden');
+  caixa.classList.toggle('hidden', !abrir);
+  $('kpi-ativas').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  if (abrir) caixa.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('kpi-ativas').addEventListener('click', alternarAtivos);
+$('kpi-ativas').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternarAtivos(); }
+});
 
 function botao(rotulo, aoClicar) {
   const el = document.createElement('button');
@@ -595,7 +633,7 @@ if ($('form-gestor')) $('form-gestor').addEventListener('submit', async (ev) => 
     criado = await criarChamada(supabase)('painel_criar_empresa', { p_nome: nome, p_email: email });
   }
   if (!criado.ok) return mostrar(criado.tipo);
-  texto('st-gestor', 'Convite enviado. Código: ' + (criado.data && criado.data.codigo) + '. O status fica enviado até o gestor aceitar.');
+  texto('st-gestor', 'Convite criado. O gestor entra na Gestão com Google usando ' + email + ' e toca em Aceitar. Depois, confirme em Pedidos. Nenhum e-mail foi enviado, então avise o gestor.');
   await carregar(supabase);
 });
 $('form-empresa').addEventListener('submit', async (ev) => {
@@ -611,7 +649,7 @@ $('form-empresa').addEventListener('submit', async (ev) => {
     p_email: $('emp-email').value
   });
   if (!criado.ok) return mostrar(criado.tipo);
-  texto('st-empresa', 'Empresa criada. Código do gerente: ' + (criado.data && criado.data.codigo));
+  texto('st-empresa', 'Empresa criada. O gestor entra na Gestão com Google usando ' + $('emp-email').value.trim() + ' e toca em Aceitar. Depois, confirme em Pedidos.');
   await carregar(supabase);
 });
 $('btn-sair').addEventListener('click', sair);

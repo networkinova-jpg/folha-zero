@@ -216,6 +216,7 @@ body.gestao-instalada .ux-voltar-txt{display:none}
           <label>Nome da equipe<input id="equipe-nome" autocomplete="off" placeholder="Ex.: Montagem"></label>
           <button type="submit" class="btn primary">Criar equipe</button>
         </form>
+        <p id="st-equipe" class="hint" role="status"></p>
       </article>
       <article class="ux-item">
         <h3>Equipes cadastradas</h3>
@@ -229,7 +230,7 @@ body.gestao-instalada .ux-voltar-txt{display:none}
           <label>Equipe<select id="conv-equipe"><option value="">Sem equipe</option></select></label>
           <button type="submit" class="btn primary">Gerar convite</button>
         </form>
-        <p id="st-convite" class="hint"></p>
+        <p id="st-convite" class="hint" role="status"></p>
       </article>
       <article class="ux-item">
         <h3>Convites e vínculos</h3>
@@ -249,8 +250,11 @@ body.gestao-instalada .ux-voltar-txt{display:none}
   </section>
     <section id="tela-prestador" class="card hidden">
       <h2>Precisa de convite</h2>
-      <p id="st-prestador" class="hint">Esta área é para o gestor. Peça um convite ao gestor da empresa.</p>
-      <p class="hint">O convite da equipe continua na aba Conta do app.</p>
+      <p id="st-prestador" class="hint" role="status">Esta área é para o gestor. Peça um convite ao gestor da empresa.</p>
+      <button type="button" class="btn primary big hidden" id="btn-aceitar-gestor">Aceitar</button>
+      <button type="button" class="btn ghost hidden" id="btn-verificar-gestor">Verificar agora</button>
+      <p id="st-aceite-gestor" class="hint" role="status"></p>
+      <p id="dica-prestador" class="hint">O convite da equipe continua na aba Conta do app.</p>
       <button type="button" class="btn ghost" id="btn-sair-prestador">Sair</button>
       <div class="hidden">
         <form id="form-codigo">
