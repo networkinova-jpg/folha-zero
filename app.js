@@ -1022,6 +1022,11 @@ function renderAcesso() {
   if (!MODO_TESTE && localStorage.getItem('folhazero_v1') !== antes) console.error('acesso alterou folhazero_v1');
 }
 function textoCopiaConta(associada) {
+  if (associada && window.FolhaCopiaConta && typeof FolhaCopiaConta.lerFila === 'function') {
+    const uid = localStorage.getItem('folhazero_conta_vinculo');
+    const fila = uid ? FolhaCopiaConta.lerFila(localStorage, uid) : null;
+    if (fila && fila.estado && fila.estado !== 'enviado' && fila.estado !== 'salvo') return FolhaCopiaConta.textoEstado(fila);
+  }
   if (window.FolhaCopiaConta && typeof FolhaCopiaConta.textoNuvem === 'function') return FolhaCopiaConta.textoNuvem(associada);
   if (associada) return 'Backup da conta ligado. Cada lançamento salvo também vai para a sua conta.';
   return 'O backup da conta está desligado.';
@@ -1031,7 +1036,7 @@ function renderAjustes() {
   $('#s-contador-hint').classList.toggle('hidden', !CONTADOR_URL);
   const aviso = $('#s-nuvem-info');
   const associada = !!localStorage.getItem('folhazero_conta_vinculo');
-  if (aviso && !document.getElementById('st-copia-conta')) aviso.textContent = MODO_TESTE
+  if (aviso && (!document.getElementById('st-copia-conta') || !associada)) aviso.textContent = MODO_TESTE
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');

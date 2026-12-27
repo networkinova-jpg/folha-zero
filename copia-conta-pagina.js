@@ -57,17 +57,15 @@ if (caixa && C && L) {
     else if (uid && atual && atual.user && uid === atual.user.id) {
       const fila = C.lerFila(localStorage, uid);
       const hora = quando(localStorage.getItem(ULTIMA));
-      if (fila.estado === 'pendente' || fila.estado === 'enviando') {
-        frase = fila.estado === 'enviando' ? 'Enviando o backup da conta.' : 'Backup pendente. A cópia sai de novo em seguida.';
-      } else if (fila.estado === 'erro' || fila.estado === 'ambiguo' || fila.estado === 'conflito' || fila.estado === 'bloqueado') {
-        frase = C.textoEstado(fila);
+      if (fila.estado === 'pendente' || fila.estado === 'enviando' || fila.estado === 'ambiguo' || fila.estado === 'conflito' || fila.estado === 'erro' || fila.estado === 'bloqueado') {
+        frase = fila.estado === 'enviando' ? 'Enviando o backup da conta.' : fila.estado === 'pendente' ? 'Backup pendente. A cópia sai de novo em seguida.' : C.textoEstado(fila);
       } else {
         frase = hora ? 'Backup ligado. Última cópia: ' + hora : 'Backup ligado. A primeira cópia sai no próximo lançamento salvo.';
       }
     } else if (atual && atual.user && !uid) {
       frase = 'O backup da conta ainda não ligou. Os lançamentos continuam neste aparelho.';
     }
-    if (aviso) aviso.textContent = '';
+    if (aviso) aviso.textContent = frase;
     texto(frase);
   }
 
@@ -82,12 +80,13 @@ if (caixa && C && L) {
       online: navigator.onLine !== false,
       manual: modo === true,
       retomada: modo === 'retomada',
-      abertura: modo === 'abertura'
+      abertura: modo === 'abertura',
+      aposSalvar: modo === 'salvo'
     });
     if (localStorage.getItem(C.KEY) !== antes) {
       C.anotarMudanca(localStorage, atual.user.id);
       clearTimeout(espera);
-      espera = setTimeout(() => { enviar(false); }, 800);
+      espera = setTimeout(() => { enviar('salvo'); }, 800);
     }
     if (r && r.enviou) localStorage.setItem(ULTIMA, new Date().toISOString());
     await pintar();
@@ -162,7 +161,7 @@ if (caixa && C && L) {
     if (!marcado) return;
     C.anotarMudanca(localStorage, marcado);
     clearTimeout(espera);
-    espera = setTimeout(() => { enviar(false); }, 800);
+    espera = setTimeout(() => { enviar('salvo'); }, 800);
   });
   window.addEventListener('online', () => { enviar('retomada'); });
   ligarSeSeguro();
