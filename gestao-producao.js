@@ -626,7 +626,7 @@ async function entrarDeNovo() {
   const supabase = supabaseAtual || cliente();
   if (!supabase) return;
   try { await supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
-  const r = await G.iniciarGoogle(supabase, window.location, (url) => { window.location.assign(url); });
+  const r = await G.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok) texto('st-expirada-extra', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 }
 
@@ -675,7 +675,7 @@ $('btn-tentar').addEventListener('click', () => { estado.situacao = ''; iniciar(
 $('btn-google').addEventListener('click', async () => {
   const supabase = cliente();
   if (!supabase) return;
-  const r = await G.iniciarGoogle(supabase, window.location, (url) => { window.location.assign(url); });
+  const r = await G.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok) texto('st-entrada', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 });
 $('form-entrar').addEventListener('submit', async (ev) => {
@@ -690,6 +690,7 @@ $('form-entrar').addEventListener('submit', async (ev) => {
 $('btn-criar').addEventListener('click', async () => {
   const supabase = cliente();
   if (!supabase) return;
+  G.guardarVolta(window.location);
   const r = await S.criarConta(supabase, $('acesso-email').value, $('acesso-senha').value, window.location);
   $('acesso-senha').value = '';
   texto('st-login', r.mensagem);
@@ -697,6 +698,7 @@ $('btn-criar').addEventListener('click', async () => {
 $('btn-senha').addEventListener('click', async () => {
   const supabase = cliente();
   if (!supabase) return;
+  G.guardarVolta(window.location);
   const r = await S.recuperarSenha(supabase, $('acesso-email').value, window.location);
   texto('st-login', r.mensagem);
 });

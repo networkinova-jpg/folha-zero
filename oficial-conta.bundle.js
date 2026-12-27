@@ -44,6 +44,35 @@ var require_login_google = __commonJS({
         const u = new URL(location2.href);
         return u.origin + u.pathname;
       }
+      function retornoEstavel(location2) {
+        const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+        }
+        return u.origin + "/";
+      }
+      function guardarVolta(location2) {
+        try {
+          const u = new URL(location2.href);
+          sessionStorage.setItem("folhazero_volta", u.pathname);
+        } catch (_) {
+        }
+      }
+      function destinoDaVolta(location2) {
+        try {
+          const salvo = sessionStorage.getItem("folhazero_volta") || "";
+          sessionStorage.removeItem("folhazero_volta");
+          if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
+          const atual = new URL(location2.href).pathname;
+          if (salvo === atual) return "";
+          return salvo;
+        } catch (_) {
+          return "";
+        }
+      }
       const PAGINAS_PRODUCAO = [
         "https://networkinova-jpg.github.io/folha-zero/",
         "https://networkinova-jpg.github.io/folha-zero/index.html",
@@ -58,19 +87,30 @@ var require_login_google = __commonJS({
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: "origem_nao_autorizada" };
-        return { ok: true, redirectTo };
-      }
-      function podeIniciarGoogle(location2) {
-        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
-        if (origemProducao(location2.origin)) return { ok: false, motivo: "origem_producao" };
-        let redirectTo;
+        const estavel = retornoEstavel(location2);
+        let caminho = "";
         try {
-          redirectTo = retornoDaPagina(location2);
+          caminho = new URL(location2.href).pathname;
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (origemProducao(redirectTo)) return { ok: false, motivo: "origem_producao" };
+        const host = new URL(location2.href).hostname;
+        const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
+        const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
+        if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+        return { ok: true, redirectTo: estavel };
+      }
+      function podeIniciarGoogle(location2) {
+        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
+        let redirectTo;
+        try {
+          redirectTo = retornoEstavel(location2);
+        } catch (_) {
+          return { ok: false, motivo: "pagina_invalida" };
+        }
+        if (origemProducao(location2.origin) && new URL(location2.href).pathname.indexOf("/folha-zero") !== 0) {
+          return { ok: false, motivo: "origem_producao" };
+        }
         return { ok: true, redirectTo };
       }
       function mensagemDeErro(codigo) {
@@ -115,6 +155,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogleProducao(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogleProducao(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
@@ -129,6 +170,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogle(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogle(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: {
@@ -150,6 +192,9 @@ var require_login_google = __commonJS({
         podeIniciarGoogleProducao,
         podeIniciarGoogle,
         retornoDaPagina,
+        retornoEstavel,
+        guardarVolta,
+        destinoDaVolta,
         erroVisivelNaUrl,
         limparUrl,
         mensagemDeSessao,
@@ -210,6 +255,15 @@ var require_acesso_senha = __commonJS({
       }
       function retornoDaPagina(location2) {
         const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          const caminho = u.pathname;
+          if (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html") {
+            return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+          }
+        }
         return u.origin + u.pathname;
       }
       function resposta(motivo, ok) {
@@ -21479,9 +21533,7 @@ function lerLancamentos() {
 }
 function googlePermitido() {
   const href = window.location.href;
-  const prod = L.podeIniciarGoogleProducao(window.location);
-  if (prod.ok) return prod;
-  return L.podeIniciarGoogle(window.location);
+  return L.podeIniciarGoogleProducao(window.location);
 }
 async function sessaoAtual(supabase) {
   const { data } = await supabase.auth.getSession();
@@ -21538,6 +21590,7 @@ async function entrarEmail(acao) {
   const senha = $("acesso-senha") ? $("acesso-senha").value : "";
   if ($("acesso-senha")) $("acesso-senha").value = "";
   let r;
+  if (acao === "criar" || acao === "recuperar") L.guardarVolta(window.location);
   if (acao === "criar") r = await S.criarConta(supabase, email, senha, window.location);
   else if (acao === "recuperar") r = await S.recuperarSenha(supabase, email, window.location);
   else r = await S.entrar(supabase, email, senha);
@@ -21553,7 +21606,7 @@ async function entrarGoogle() {
     if (msg) msg.textContent = "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado.";
     return;
   }
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok && msg) msg.textContent = r.mensagem || "N\xE3o foi poss\xEDvel abrir o Google.";
@@ -21573,6 +21626,28 @@ async function carregarPosicao(supabase) {
     return;
   }
   desenharGestao();
+  await mostrarPapeis(supabase);
+}
+async function mostrarPapeis(supabase) {
+  const caixa = $("conta-papeis");
+  const linkGestao = $("link-gestao");
+  const linkAdmin = $("link-admin");
+  if (!caixa) return;
+  let dono = false;
+  try {
+    const eu = await rpc(supabase, "painel_eu");
+    dono = !!(eu && eu.dono);
+  } catch (_) {
+    dono = false;
+  }
+  const gestor = !!(posicao && posicao.papel === "gerente");
+  if (linkGestao) linkGestao.hidden = !gestor;
+  if (linkAdmin) linkAdmin.hidden = !dono;
+  caixa.classList.toggle("hidden", !gestor && !dono);
+  if (dono && gestor) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio e tamb\xE9m gere uma empresa.");
+  else if (dono) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio. O painel fica dispon\xEDvel abaixo.");
+  else if (gestor) texto("conta-papel-texto", "Voc\xEA gere " + (posicao.empresa_nome || "uma empresa") + ". A Gest\xE3o fica dispon\xEDvel abaixo.");
+  else texto("conta-papel-texto", "Voc\xEA entrou como prestador. O app continua o mesmo.");
 }
 function desenharGestao() {
   const box = $("gestao-carros");
@@ -21716,8 +21791,14 @@ async function depoisDoLogin(supabase) {
   await carregarPosicao(supabase);
   await enviarFila();
 }
+function desenharLogin() {
+  const box = $("acesso-corpo");
+  if (!box) return;
+  box.innerHTML = '<form id="acesso-form"><label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label><label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label><button type="submit" class="btn primary" data-acesso="email">Entrar com e-mail</button><button type="button" class="btn ghost" data-acesso="google">Entrar com Google</button></form><p class="hint" id="acesso-msg"></p>';
+}
 async function iniciar() {
   globalThis.FolhaOficialConta = true;
+  desenharLogin();
   const supabase = cliente();
   const card = $("acesso-card");
   if (card) {
@@ -21750,11 +21831,27 @@ async function iniciar() {
   });
   if ($("btn-criar-conta")) $("btn-criar-conta").addEventListener("click", () => entrarEmail("criar"));
   if ($("btn-recuperar-senha")) $("btn-recuperar-senha").addEventListener("click", () => entrarEmail("recuperar"));
+  if ($("btn-sair-conta")) $("btn-sair-conta").addEventListener("click", async () => {
+    const atual = cliente();
+    if (atual) {
+      try {
+        await atual.auth.signOut();
+      } catch (_) {
+      }
+    }
+    window.location.reload();
+  });
   window.addEventListener("folha-conta-gravou", aoGravar);
   window.addEventListener("online", () => enviarFila());
   if (!supabase) return;
   const sessao = await sessaoAtual(supabase);
-  if (sessao) await depoisDoLogin(supabase);
-  else await conferirLicenca(supabase);
+  if (sessao) {
+    const volta = L.destinoDaVolta(window.location);
+    if (volta) {
+      window.location.replace(volta);
+      return;
+    }
+    await depoisDoLogin(supabase);
+  } else await conferirLicenca(supabase);
 }
 iniciar();

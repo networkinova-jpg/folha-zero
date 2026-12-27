@@ -37,9 +37,7 @@ function lerLancamentos() {
 
 function googlePermitido() {
   const href = window.location.href;
-  const prod = L.podeIniciarGoogleProducao(window.location);
-  if (prod.ok) return prod;
-  return L.podeIniciarGoogle(window.location);
+  return L.podeIniciarGoogleProducao(window.location);
 }
 
 async function sessaoAtual(supabase) {
@@ -97,6 +95,7 @@ async function entrarEmail(acao) {
   const senha = $('acesso-senha') ? $('acesso-senha').value : '';
   if ($('acesso-senha')) $('acesso-senha').value = '';
   let r;
+  if (acao === 'criar' || acao === 'recuperar') L.guardarVolta(window.location);
   if (acao === 'criar') r = await S.criarConta(supabase, email, senha, window.location);
   else if (acao === 'recuperar') r = await S.recuperarSenha(supabase, email, window.location);
   else r = await S.entrar(supabase, email, senha);
@@ -113,7 +112,7 @@ async function entrarGoogle() {
     if (msg) msg.textContent = 'O Google desta página ainda depende do endereço de retorno autorizado.';
     return;
   }
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => { window.location.assign(url); });
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok && msg) msg.textContent = r.mensagem || 'Não foi possível abrir o Google.';
 }
 
@@ -134,6 +133,27 @@ async function carregarPosicao(supabase) {
     return;
   }
   desenharGestao();
+  await mostrarPapeis(supabase);
+}
+
+async function mostrarPapeis(supabase) {
+  const caixa = $('conta-papeis');
+  const linkGestao = $('link-gestao');
+  const linkAdmin = $('link-admin');
+  if (!caixa) return;
+  let dono = false;
+  try {
+    const eu = await rpc(supabase, 'painel_eu');
+    dono = !!(eu && eu.dono);
+  } catch (_) { dono = false; }
+  const gestor = !!(posicao && posicao.papel === 'gerente');
+  if (linkGestao) linkGestao.hidden = !gestor;
+  if (linkAdmin) linkAdmin.hidden = !dono;
+  caixa.classList.toggle('hidden', !gestor && !dono);
+  if (dono && gestor) texto('conta-papel-texto', 'Você é o proprietário e também gere uma empresa.');
+  else if (dono) texto('conta-papel-texto', 'Você é o proprietário. O painel fica disponível abaixo.');
+  else if (gestor) texto('conta-papel-texto', 'Você gere ' + (posicao.empresa_nome || 'uma empresa') + '. A Gestão fica disponível abaixo.');
+  else texto('conta-papel-texto', 'Você entrou como prestador. O app continua o mesmo.');
 }
 
 function desenharGestao() {
@@ -283,8 +303,20 @@ async function depoisDoLogin(supabase) {
   await enviarFila();
 }
 
+function desenharLogin() {
+  const box = $('acesso-corpo');
+  if (!box) return;
+  box.innerHTML = '<form id="acesso-form">'
+    + '<label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label>'
+    + '<label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label>'
+    + '<button type="submit" class="btn primary" data-acesso="email">Entrar com e-mail</button>'
+    + '<button type="button" class="btn ghost" data-acesso="google">Entrar com Google</button>'
+    + '</form><p class="hint" id="acesso-msg"></p>';
+}
+
 async function iniciar() {
   globalThis.FolhaOficialConta = true;
+  desenharLogin();
   const supabase = cliente();
   const card = $('acesso-card');
   if (card) {
@@ -317,12 +349,20 @@ async function iniciar() {
   });
   if ($('btn-criar-conta')) $('btn-criar-conta').addEventListener('click', () => entrarEmail('criar'));
   if ($('btn-recuperar-senha')) $('btn-recuperar-senha').addEventListener('click', () => entrarEmail('recuperar'));
+  if ($('btn-sair-conta')) $('btn-sair-conta').addEventListener('click', async () => {
+    const atual = cliente();
+    if (atual) { try { await atual.auth.signOut(); } catch (_) {} }
+    window.location.reload();
+  });
   window.addEventListener('folha-conta-gravou', aoGravar);
   window.addEventListener('online', () => enviarFila());
   if (!supabase) return;
   const sessao = await sessaoAtual(supabase);
-  if (sessao) await depoisDoLogin(supabase);
-  else await conferirLicenca(supabase);
+  if (sessao) {
+    const volta = L.destinoDaVolta(window.location);
+    if (volta) { window.location.replace(volta); return; }
+    await depoisDoLogin(supabase);
+  } else await conferirLicenca(supabase);
 }
 
 iniciar();

@@ -54,6 +54,7 @@ function normalize(d) {
   out.settings = Object.assign(defaultData().settings, out.settings || {});
   if (!out.settings.valorPadrao || typeof out.settings.valorPadrao !== 'object') out.settings.valorPadrao = {};
   if (!out.settings.aliquota || typeof out.settings.aliquota !== 'object') out.settings.aliquota = {};
+  migrarAliquota(out.settings);
   if (out.settings.operador === 'Ricardo') out.settings.operador = 'Ricardo Ribeiro';
   if (!SETORES.includes(out.settings.setorOperador)) out.settings.setorOperador = 'Tapeçaria';
   migrarNomes(out);
@@ -241,7 +242,23 @@ function bloqueadoNovo() {
   modal('Período de teste encerrado', `<p>Seu teste grátis de ${TRIAL_DIAS} dias do Folha Zero terminou, por isso não dá para lançar carros novos.</p><p>Para continuar usando, fale com <b>${DONO_APP}</b>.</p><p class="hint">Seus lançamentos, folhas e backup continuam disponíveis.</p>`, [{ label: 'OK', value: 1, cls: 'primary' }]);
   return true;
 }
-function getAliquota(emp) { const a = (DB.settings.aliquota || {})[emp]; return typeof a === 'number' && a > 0 ? a : 0; }
+function migrarAliquota(settings) {
+  if (!settings || typeof settings.aliquotaUnica === 'number') return;
+  const mapa = settings.aliquota && typeof settings.aliquota === 'object' ? settings.aliquota : {};
+  const vals = Object.keys(mapa).map(k => mapa[k]).filter(v => typeof v === 'number' && v > 0 && v < 100);
+  if (!settings.aliquotaHistorico) settings.aliquotaHistorico = Object.assign({}, mapa);
+  if (!vals.length) { settings.aliquotaUnica = 0; return; }
+  const cont = {};
+  vals.forEach(v => { cont[v] = (cont[v] || 0) + 1; });
+  let escolhido = vals[vals.length - 1], melhor = 0;
+  Object.keys(cont).forEach(k => { if (cont[k] > melhor) { melhor = cont[k]; escolhido = Number(k); } });
+  settings.aliquotaUnica = escolhido;
+}
+function getAliquota(emp) {
+  if (typeof DB.settings.aliquotaUnica === 'number') return DB.settings.aliquotaUnica > 0 ? DB.settings.aliquotaUnica : 0;
+  const a = (DB.settings.aliquota || {})[emp];
+  return typeof a === 'number' && a > 0 ? a : 0;
+}
 const dataQuinzenaInicio = e => e.dataInicio || e.dataTermino || hojeISO();
 function carrosInicioQuinzena(ano, mes, q) {
   const p = periodo(ano, mes, q);
@@ -302,6 +319,8 @@ function render(view = currentView()) {
   if (view === 'lista') renderLista();
   if (view === 'folha') renderFolha();
   if (view === 'ajustes') renderAjustes();
+  if (view === 'impostos') renderImpostos();
+  if (view === 'conta') renderAjustes();
   if (view === 'lancar') atualizaValorPadraoBtn();
   if (view === 'relatorios') { if (RSUB === 'mes') renderRelMes(); else renderRelatorios(); }
 }
@@ -1011,6 +1030,7 @@ $('#fo-fechar').onclick = () => fecharQuinzena(+$('#fo-ano').value, +$('#fo-mes'
 function renderAcesso() {
   const box = $('#acesso-corpo');
   if (!box || !window.FolhaAcesso) return;
+  if (window.FolhaOficialConta) return;
   const antes = MODO_TESTE ? null : localStorage.getItem('folhazero_v1');
   box.innerHTML = FolhaAcesso.htmlSecao(window, localStorage);
   if (!MODO_TESTE && localStorage.getItem('folhazero_v1') !== antes) console.error('acesso alterou folhazero_v1');
@@ -1029,11 +1049,10 @@ function renderAjustes() {
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');
-  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 24. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
+  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 25. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
   renderAcesso();
   fillSelect($('#s-setor-op'), SETORES); $('#s-setor-op').value = DB.settings.setorOperador || 'Tapeçaria';
   $('#s-valores').innerHTML = EMPRESAS.map(e => `<div class="valrow"><span>${esc(e)}</span><input type="text" inputmode="decimal" autocomplete="off" data-emp="${esc(e)}" value="${valorInput(DB.settings.valorPadrao[e])}" placeholder="sem padrão"></div>`).join('');
-  $('#s-aliquotas').innerHTML = EMPRESAS.map(e => `<div class="valrow"><span>${esc(e)}</span><input type="text" inputmode="decimal" autocomplete="off" data-emp="${esc(e)}" value="${getAliquota(e) ? String(getAliquota(e)).replace('.', ',') : ''}" placeholder="0 %"></div>`).join('');
   $('#s-dados-info').textContent = `${DB.entries.length} lançamento(s) salvos neste aparelho.` + (DB.entries.some(e => e.exemplo) ? ' Há dados de exemplo.' : '');
   const lb = DB.settings.lastBackup;
   $('#s-backup-info').innerHTML = lb ? `Último backup: <b>${new Date(lb).toLocaleString('pt-BR')}</b> (há ${diasDesde(lb)} dia(s)).` : 'Nenhum backup feito ainda.';
@@ -1057,11 +1076,22 @@ $('#acesso-card').addEventListener('submit', ev => {
   const msg = $('#acesso-msg');
   if (msg && !window.FolhaOficialConta) msg.textContent = 'O login não foi enviado. A senha não fica salva neste aparelho e o projeto ainda não está ligado.';
 });
+function renderImpostos() {
+  const campo = $('#s-aliquota-unica');
+  if (!campo) return;
+  const atual = getAliquota();
+  campo.value = atual ? String(atual).replace('.', ',') : '';
+  const hist = DB.settings.aliquotaHistorico || DB.settings.aliquota || {};
+  const nomes = Object.keys(hist).filter(k => typeof hist[k] === 'number' && hist[k] > 0);
+  const aviso = $('#s-aliquota-historico');
+  if (aviso) aviso.textContent = nomes.length ? 'As alíquotas antigas por empresa foram guardadas no histórico e não foram apagadas.' : '';
+}
 $('#btn-salvar-aliq').onclick = () => {
-  const al = {}; let erro = false;
-  document.querySelectorAll('#s-aliquotas input').forEach(i => { const v = parseValor(i.value.replace('%', '')); if (Number.isNaN(v) || (v != null && (v < 0 || v >= 100))) erro = true; else if (v) al[i.dataset.emp] = v; });
-  if (erro) return toast('Alguma alíquota está inválida (use de 0 a 99)');
-  DB.settings.aliquota = al; save(); renderAjustes(); toast('Alíquotas salvas');
+  const v = parseValor(($('#s-aliquota-unica').value || '').replace('%', ''));
+  if (Number.isNaN(v) || (v != null && (v < 0 || v >= 100))) return toast('A alíquota precisa ficar entre 0 e 99.');
+  if (!DB.settings.aliquotaHistorico) DB.settings.aliquotaHistorico = Object.assign({}, DB.settings.aliquota || {});
+  DB.settings.aliquotaUnica = v || 0;
+  save(); renderImpostos(); toast('Alíquota salva');
 };
 $('#btn-salvar-valores').onclick = () => {
   const vp = {}; let erro = false;

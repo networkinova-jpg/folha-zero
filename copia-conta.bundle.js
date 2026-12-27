@@ -44,6 +44,35 @@ var require_login_google = __commonJS({
         const u = new URL(location2.href);
         return u.origin + u.pathname;
       }
+      function retornoEstavel(location2) {
+        const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+        }
+        return u.origin + "/";
+      }
+      function guardarVolta(location2) {
+        try {
+          const u = new URL(location2.href);
+          sessionStorage.setItem("folhazero_volta", u.pathname);
+        } catch (_) {
+        }
+      }
+      function destinoDaVolta(location2) {
+        try {
+          const salvo = sessionStorage.getItem("folhazero_volta") || "";
+          sessionStorage.removeItem("folhazero_volta");
+          if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
+          const atual = new URL(location2.href).pathname;
+          if (salvo === atual) return "";
+          return salvo;
+        } catch (_) {
+          return "";
+        }
+      }
       const PAGINAS_PRODUCAO = [
         "https://networkinova-jpg.github.io/folha-zero/",
         "https://networkinova-jpg.github.io/folha-zero/index.html",
@@ -58,19 +87,30 @@ var require_login_google = __commonJS({
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: "origem_nao_autorizada" };
-        return { ok: true, redirectTo };
-      }
-      function podeIniciarGoogle(location2) {
-        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
-        if (origemProducao(location2.origin)) return { ok: false, motivo: "origem_producao" };
-        let redirectTo;
+        const estavel = retornoEstavel(location2);
+        let caminho = "";
         try {
-          redirectTo = retornoDaPagina(location2);
+          caminho = new URL(location2.href).pathname;
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (origemProducao(redirectTo)) return { ok: false, motivo: "origem_producao" };
+        const host = new URL(location2.href).hostname;
+        const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
+        const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
+        if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+        return { ok: true, redirectTo: estavel };
+      }
+      function podeIniciarGoogle(location2) {
+        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
+        let redirectTo;
+        try {
+          redirectTo = retornoEstavel(location2);
+        } catch (_) {
+          return { ok: false, motivo: "pagina_invalida" };
+        }
+        if (origemProducao(location2.origin) && new URL(location2.href).pathname.indexOf("/folha-zero") !== 0) {
+          return { ok: false, motivo: "origem_producao" };
+        }
         return { ok: true, redirectTo };
       }
       function mensagemDeErro(codigo) {
@@ -115,6 +155,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogleProducao(cliente, location2, navegar) {
         const permitido = podeIniciarGoogleProducao(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
@@ -129,6 +170,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogle(cliente, location2, navegar) {
         const permitido = podeIniciarGoogle(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente.auth.signInWithOAuth({
           provider: "google",
           options: {
@@ -150,6 +192,9 @@ var require_login_google = __commonJS({
         podeIniciarGoogleProducao,
         podeIniciarGoogle,
         retornoDaPagina,
+        retornoEstavel,
+        guardarVolta,
+        destinoDaVolta,
         erroVisivelNaUrl,
         limparUrl,
         mensagemDeSessao,
@@ -21544,7 +21589,8 @@ if (caixa && C && L) {
     '<p class="hint" id="copia-conta-intro">O uso local n\xE3o pede login. Nada \xE9 restaurado sozinho.</p>',
     '<p id="st-copia-conta" class="hint"></p>',
     '<div class="actions">',
-    '<button type="button" class="btn ghost" id="btn-copia-google">Entrar com Google nesta p\xE1gina</button>',
+    '<p class="hint">Entre na conta pelo formul\xE1rio acima. Depois associe estes lan\xE7amentos.</p>',
+    '<button type="button" class="btn ghost hidden" id="btn-copia-google">Entrar com Google nesta p\xE1gina</button>',
     '<button type="button" class="btn primary" id="btn-copia-associar" disabled>Associar esta conta a estes lan\xE7amentos</button>',
     '<button type="button" class="btn ghost" id="btn-copia-trocar" hidden>Associar esta outra conta a estes lan\xE7amentos</button>',
     '<button type="button" class="btn ghost" id="btn-copia-previa" disabled>Ver pr\xE9via da c\xF3pia da conta</button>',

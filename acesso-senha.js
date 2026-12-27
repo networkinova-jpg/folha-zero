@@ -48,6 +48,15 @@
 
   function retornoDaPagina(location) {
     const u = new URL(location.href);
+    if (u.hostname === 'networkinova-jpg.github.io' && u.pathname.indexOf('/folha-zero') === 0) {
+      return 'https://networkinova-jpg.github.io/folha-zero/';
+    }
+    if (u.hostname === 'wild-voice-4f08.folha-zero-networkinova.workers.dev') {
+      const caminho = u.pathname;
+      if (caminho === '/' || caminho === '/index.html' || caminho === '/admin' || caminho === '/gestao' || caminho === '/admin.html' || caminho === '/gestao.html') {
+        return 'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/';
+      }
+    }
     return u.origin + u.pathname;
   }
 

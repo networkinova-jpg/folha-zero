@@ -385,7 +385,7 @@ async function entrarDeNovo() {
   if (!supabase) return;
   try { await supabase.auth.signOut({ scope: 'local' }); }
   catch (_) { /* segue para o Google com a sessão local descartada */ }
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => { window.location.assign(url); });
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok) texto('st-expirada-extra', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 }
 
@@ -480,7 +480,7 @@ $('btn-tentar').addEventListener('click', () => iniciar());
 $('btn-google').addEventListener('click', async () => {
   const supabase = cliente();
   if (!supabase) return;
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => { window.location.assign(url); });
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok) texto('st-entrada', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 });
 
