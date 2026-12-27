@@ -203,6 +203,10 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
   assert.equal(pacote.includes('acesso-teste-config'), false);
   assert.equal(pacote.includes('FOLHA_ZERO_TESTE'), false);
   assert.equal(pacote.includes('folha-zero-config.js'), true);
+  assert.equal(pacote.includes('__require("./folha-zero-config.js")'), false);
+  assert.equal(pacote.includes('Dynamic require of'), false);
+  assert.equal(pagina.includes('st-copia-conta'), false);
+  assert.equal(pintar.includes('aviso.textContent = frase'), true);
   const dom = new JSDOM(html, { url: 'http://127.0.0.1:8765/index.html', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   w.scrollTo = () => {};
@@ -230,7 +234,7 @@ test('o service worker novo não apaga a base e a produção não mistura o test
   assert.equal(sw.includes('folhazero_conta_base'), false);
   assert.equal(sw.includes('localStorage'), false);
   assert.equal(sw.includes('removeItem'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26f'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26g'"), true);
   assert.equal(sw.includes('folha-zero-v25'), false);
   assert.equal(index.includes('FOLHA_ZERO_MODO_TESTE'), false);
   assert.equal(index.includes('btn-backup-variavel'), false);

@@ -197,5 +197,5 @@ test('a Conta mostra pendente, ambíguo e conflito em vez de backup ligado', () 
   const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   assert.equal(app.includes('textoEstado(fila)'), true);
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26f'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26g'"), true);
 });

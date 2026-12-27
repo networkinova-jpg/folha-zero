@@ -36,6 +36,6 @@ test('abrir a v26 com dados da v25 não regrava folhazero_v1', () => {
   assert.equal(html.includes('cópia da conta'), false);
   assert.equal(html.includes('conta associada'), false);
   const sw = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26f'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26g'"), true);
   assert.equal(html.includes('Instale a Gestão no celular'), true);
 });

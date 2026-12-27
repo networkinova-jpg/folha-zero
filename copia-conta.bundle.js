@@ -5,13 +5,7 @@
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
-    get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
-  }) : x)(function(x) {
-    if (typeof require !== "undefined") return require.apply(this, arguments);
-    throw Error('Dynamic require of "' + x + '" is not supported');
-  });
-  var __commonJS = (cb, mod) => function __require2() {
+  var __commonJS = (cb, mod) => function __require() {
     try {
       return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
     } catch (e) {
@@ -21643,8 +21637,13 @@ ${suffix}`;
   }
   if (shouldShowDeprecationWarning()) console.warn("\u26A0\uFE0F  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715");
 
+  // folha-zero-config.js
+  var FOLHA_ZERO_CONFIG = {
+    url: "https://vyxfjdhhlzluwfesxgra.supabase.co",
+    publishableKey: "sb_publishable_l7VDxxXCUSwMLF6aR4wLDg_lZQPlJc9"
+  };
+
   // copia-conta-pagina.js
-  var import_folha_zero_config = __require("./folha-zero-config.js");
   var import_login_google = __toESM(require_login_google());
   var import_copia_conta = __toESM(require_copia_conta());
   var C = globalThis.FolhaCopiaConta;
@@ -21653,7 +21652,7 @@ ${suffix}`;
   var ULTIMA = "folhazero_conta_ultima";
   if (caixa && C && L) {
     let cliente = function() {
-      const cfg = import_folha_zero_config.FOLHA_ZERO_CONFIG || {};
+      const cfg = FOLHA_ZERO_CONFIG || {};
       if (!cfg.url || !String(cfg.publishableKey || "").startsWith("sb_publishable_")) return null;
       return createClient(cfg.url, cfg.publishableKey, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" }
@@ -21666,8 +21665,8 @@ ${suffix}`;
       if (Number.isNaN(data.getTime())) return "";
       return data.toLocaleString("pt-BR");
     };
+    caixa.dataset.pronto = "1";
     caixa.innerHTML = [
-      '<p id="st-copia-conta" class="hint"></p>',
       '<details id="copia-restaurar">',
       "<summary>Restaurar backup neste aparelho</summary>",
       '<p class="hint">A restaura\xE7\xE3o mostra quantos lan\xE7amentos vir\xE3o e s\xF3 troca depois da sua confirma\xE7\xE3o.</p>',
@@ -21676,10 +21675,6 @@ ${suffix}`;
       '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar restaura\xE7\xE3o neste aparelho</button>',
       "</details>"
     ].join("");
-    const texto = (valor) => {
-      const el = document.getElementById("st-copia-conta");
-      if (el) el.textContent = valor;
-    };
     let pendente = null;
     let espera = 0;
     async function sessao() {
@@ -21706,7 +21701,6 @@ ${suffix}`;
         frase = "O backup da conta ainda n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.";
       }
       if (aviso) aviso.textContent = frase;
-      texto(frase);
     }
     async function enviar(modo) {
       const supabase = cliente();

@@ -17,6 +17,8 @@ jobs:
         run: npm ci
       - name: Instalar zip e Postgres local
         run: sudo apt-get update && sudo apt-get install -y zip unzip postgresql postgresql-contrib
+      - name: Conferir o Chrome do runner
+        run: google-chrome --version || google-chrome-stable --version
       - name: Subir Postgres local
         run: sudo service postgresql start
       - name: Rodar testes

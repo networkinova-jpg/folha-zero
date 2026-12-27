@@ -1036,7 +1036,8 @@ function renderAjustes() {
   $('#s-contador-hint').classList.toggle('hidden', !CONTADOR_URL);
   const aviso = $('#s-nuvem-info');
   const associada = !!localStorage.getItem('folhazero_conta_vinculo');
-  if (aviso && (!document.getElementById('st-copia-conta') || !associada)) aviso.textContent = MODO_TESTE
+  const copiaPronta = document.getElementById('copia-conta');
+  if (aviso && !(copiaPronta && copiaPronta.dataset.pronto === '1')) aviso.textContent = MODO_TESTE
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');

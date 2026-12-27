@@ -8,8 +8,8 @@ const L = globalThis.FolhaLoginGoogle;
 const caixa = document.getElementById('copia-conta');
 const ULTIMA = 'folhazero_conta_ultima';
 if (caixa && C && L) {
+  caixa.dataset.pronto = '1';
   caixa.innerHTML = [
-    '<p id="st-copia-conta" class="hint"></p>',
     '<details id="copia-restaurar">',
     '<summary>Restaurar backup neste aparelho</summary>',
     '<p class="hint">A restauração mostra quantos lançamentos virão e só troca depois da sua confirmação.</p>',
@@ -18,7 +18,6 @@ if (caixa && C && L) {
     '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar restauração neste aparelho</button>',
     '</details>'
   ].join('');
-  const texto = (valor) => { const el = document.getElementById('st-copia-conta'); if (el) el.textContent = valor; };
   let pendente = null;
   let espera = 0;
 
@@ -66,7 +65,6 @@ if (caixa && C && L) {
       frase = 'O backup da conta ainda não ligou. Os lançamentos continuam neste aparelho.';
     }
     if (aviso) aviso.textContent = frase;
-    texto(frase);
   }
 
   async function enviar(modo) {
