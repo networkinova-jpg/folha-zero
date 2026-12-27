@@ -15,13 +15,14 @@
   const LIMITE_REVISAO = 20000;
   const LIMITE_PAUSAS = 400;
   const INTERVALO_MS = 20000;
+  const ENVIO_PRESO_MS = 120000;
   const MAX_SEGUIMENTO = 3;
   const TEXTO_CONSENTIMENTO = 'Autorizo enviar os lançamentos deste aparelho para a conta Google que escolhi. O uso local não depende desse envio.';
-  const MENSAGEM_CONFLITO = 'A revisão que este aparelho conhece não é mais a da nuvem. Nada foi enviado de novo. Os lançamentos continuam neste aparelho.';
-  const MENSAGEM_SEM_BASE = 'Este aparelho ainda não conhece a revisão desta conta. Nada foi enviado. Veja a prévia e confirme a recuperação antes de enviar daqui.';
-  const MENSAGEM_AMBIGUO = 'Salvo neste aparelho. O envio ficou sem resposta. A cópia automática não manda de novo no escuro.';
-  const MENSAGEM_GRANDE = 'A cópia na conta não cabe no limite de 2 MB. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
-  const MENSAGEM_REVISAO = 'A cópia na conta chegou ao limite de revisões. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
+  const MENSAGEM_CONFLITO = 'O backup da conta mudou em outro aparelho. Nada foi enviado de novo. Os lançamentos continuam neste aparelho.';
+  const MENSAGEM_SEM_BASE = 'Este aparelho ainda não está alinhado com o backup da conta. Nada foi enviado. Veja a prévia e confirme a restauração antes de enviar daqui.';
+  const MENSAGEM_AMBIGUO = 'Salvo neste aparelho. O envio ficou sem resposta. A conferência sai de novo em seguida.';
+  const MENSAGEM_GRANDE = 'O backup da conta passou do limite de 2 MB. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
+  const MENSAGEM_REVISAO = 'O backup da conta chegou ao limite de envios. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
 
   function estavel(valor) {
     if (Array.isArray(valor)) return '[' + valor.map(estavel).join(',') + ']';
@@ -80,15 +81,9 @@
     if (atual && atual !== uid && trocaExplicita !== true) {
       return { ok: false, enviou: false, motivo: 'conta_anterior' };
     }
-    const antes = storage.getItem(KEY);
     guardarBruto(storage);
     storage.setItem(VINCULO, uid);
     storage.setItem(CONSENTIMENTO, JSON.stringify({ uid, texto: TEXTO_CONSENTIMENTO }));
-    if (storage.getItem(KEY) !== antes) {
-      if (antes == null) storage.removeItem(KEY);
-      else storage.setItem(KEY, antes);
-      return { ok: false, enviou: false, motivo: 'origem_alterada' };
-    }
     return { ok: true, enviou: false, motivo: 'associado' };
   }
 
@@ -149,7 +144,11 @@
     if (!permitido.ok) return { ok: false, motivo: permitido.motivo };
     const fila = lerFila(storage, uid);
     fila.geracao += 1;
-    if (fila.estado !== 'conflito' && fila.estado !== 'ambiguo' && fila.estado !== 'bloqueado' && fila.estado !== 'enviando') {
+    const preso = fila.estado === 'enviando' && (!fila.ultimaTentativa || Date.now() - fila.ultimaTentativa >= ENVIO_PRESO_MS);
+    if (preso) {
+      fila.estado = fila.canonEnvio ? 'ambiguo' : 'pendente';
+      fila.motivo = fila.canonEnvio ? 'resposta_ausente' : null;
+    } else if (fila.estado !== 'conflito' && fila.estado !== 'ambiguo' && fila.estado !== 'bloqueado' && fila.estado !== 'enviando') {
       fila.estado = 'pendente';
       fila.motivo = null;
     }
@@ -157,11 +156,19 @@
     return { ok: true, fila };
   }
 
-  function retomarFila(storage, uid) {
+  function envioPreso(fila, agora, abertura) {
+    if (!fila || fila.estado !== 'enviando') return false;
+    if (abertura) return true;
+    if (!fila.ultimaTentativa) return true;
+    return agora - fila.ultimaTentativa >= ENVIO_PRESO_MS;
+  }
+
+  function retomarFila(storage, uid, opts) {
     const fila = lerFila(storage, uid);
-    if (fila.estado === 'enviando') {
-      fila.estado = 'ambiguo';
-      fila.motivo = 'resposta_ausente';
+    const agora = (opts && opts.agora) || Date.now();
+    if (envioPreso(fila, agora, opts && opts.abertura === true)) {
+      fila.estado = fila.canonEnvio ? 'ambiguo' : 'pendente';
+      fila.motivo = fila.canonEnvio ? 'resposta_ausente' : null;
       gravarFila(storage, uid, fila);
     }
     return fila;
@@ -243,18 +250,39 @@
       return { seguiu: false, motivo: lido.motivo };
     }
     const base = lerBase(storage, uid);
+    const hashLocal = impressao(documento);
+    const hashServidor = lido.vazio ? null : impressao(lido.documento);
     if (lido.vazio && fila.revisaoEnvio == null) {
       fila.estado = 'pendente';
       fila.motivo = null;
       gravarFila(storage, uid, fila);
       return { seguiu: true };
     }
-    if (fila.canonEnvio && impressao(lido.documento) === fila.canonEnvio) {
+    if (fila.canonEnvio && hashServidor === fila.canonEnvio) {
       gravarBase(storage, uid, lido.revisao);
       fila.canonAceito = fila.canonEnvio;
       fila.canonEnvio = null;
       fila.revisaoEnvio = null;
-      fila.estado = impressao(documento) === fila.canonAceito ? 'enviado' : 'pendente';
+      fila.estado = hashLocal === fila.canonAceito ? 'enviado' : 'pendente';
+      fila.motivo = null;
+      gravarFila(storage, uid, fila);
+      return { seguiu: fila.estado === 'pendente' };
+    }
+    if (hashServidor && hashServidor === hashLocal) {
+      gravarBase(storage, uid, lido.revisao);
+      fila.canonAceito = hashLocal;
+      fila.canonEnvio = null;
+      fila.revisaoEnvio = null;
+      fila.estado = 'enviado';
+      fila.motivo = null;
+      gravarFila(storage, uid, fila);
+      return { seguiu: false, motivo: 'igual' };
+    }
+    if (fila.canonAceito && hashServidor === fila.canonAceito) {
+      if (lido.revisao) gravarBase(storage, uid, lido.revisao);
+      fila.canonEnvio = null;
+      fila.revisaoEnvio = null;
+      fila.estado = hashLocal === fila.canonAceito ? 'enviado' : 'pendente';
       fila.motivo = null;
       gravarFila(storage, uid, fila);
       return { seguiu: fila.estado === 'pendente' };
@@ -271,6 +299,10 @@
     return { seguiu: false, motivo: 'revisao_divergente' };
   }
 
+  function podeConferirAmbiguo(opts) {
+    return !!(opts && (opts.manual || opts.retomada || opts.abertura || opts.aposSalvar));
+  }
+
   async function rodarFila(cliente, storage, opts) {
     const uid = opts && opts.uid;
     const agora = (opts && opts.agora) || Date.now();
@@ -280,11 +312,16 @@
     const permitido = podeEnviar(storage, uid);
     if (!permitido.ok) return { ok: false, enviou: false, motivo: permitido.motivo, repetiu: false };
     let fila = lerFila(storage, uid);
+    if (envioPreso(fila, agora, opts.abertura === true || opts.retomada === true || opts.aposSalvar === true)) {
+      fila.estado = fila.canonEnvio ? 'ambiguo' : 'pendente';
+      fila.motivo = fila.canonEnvio ? 'resposta_ausente' : null;
+      gravarFila(storage, uid, fila);
+    }
     if (fila.estado === 'enviando') return { ok: false, enviou: false, motivo: 'enviando', repetiu: false };
     if (fila.estado === 'conflito' || fila.estado === 'bloqueado') {
       return { ok: false, enviou: false, repetiu: false, motivo: fila.estado === 'bloqueado' ? 'base_ausente' : 'revisao_divergente' };
     }
-    if (fila.estado === 'ambiguo' && !opts.manual && !opts.retomada) {
+    if (fila.estado === 'ambiguo' && !podeConferirAmbiguo(opts)) {
       return { ok: false, enviou: false, motivo: 'resposta_ausente', repetiu: false };
     }
     if (!opts.manual && fila.estado === 'ambiguo' && fila.motivo === 'leitura_recusada' && fila.ultimaTentativa && agora - fila.ultimaTentativa < INTERVALO_MS) {
@@ -298,8 +335,9 @@
     if (lido.vazio) return { ok: true, enviou: false, motivo: 'sem_documento', repetiu: false };
     if (fila.estado === 'ambiguo') {
       const conferencia = await reconciliar(cliente, storage, uid, lido.documento, agora);
-      if (!conferencia.seguiu) return { ok: false, enviou: false, motivo: conferencia.motivo || 'resposta_ausente', repetiu: false };
       fila = lerFila(storage, uid);
+      if (fila.estado === 'enviado') return { ok: true, enviou: false, motivo: 'igual', repetiu: false };
+      if (!conferencia.seguiu) return { ok: false, enviou: false, motivo: conferencia.motivo || 'resposta_ausente', repetiu: false };
     }
     let enviados = 0;
     let ultimo = { ok: true, enviou: false, motivo: 'ocioso', repetiu: false };
@@ -338,10 +376,21 @@
         return Object.assign({ repetiu: false, enviados }, resposta);
       }
       if (resposta.motivo === 'revisao_divergente') {
-        const marcada = lerFila(storage, uid);
-        marcada.estado = 'conflito';
-        marcada.motivo = 'revisao_divergente';
-        gravarFila(storage, uid, marcada);
+        const atualDoc = lerDocumento(storage);
+        if (atualDoc.ok && !atualDoc.vazio) {
+          const marcada = lerFila(storage, uid);
+          marcada.estado = 'ambiguo';
+          marcada.motivo = 'revisao_divergente';
+          gravarFila(storage, uid, marcada);
+          const conferencia = await reconciliar(cliente, storage, uid, atualDoc.documento, agora);
+          const depois = lerFila(storage, uid);
+          if (depois.estado === 'enviado') return { ok: true, enviou: false, motivo: 'igual', repetiu: false, enviados };
+          if (conferencia.seguiu || depois.estado === 'pendente') continue;
+        }
+        const conflito = lerFila(storage, uid);
+        conflito.estado = 'conflito';
+        conflito.motivo = 'revisao_divergente';
+        gravarFila(storage, uid, conflito);
         return Object.assign({ repetiu: false, enviados }, resposta);
       }
       if (!resposta.enviou) {
@@ -369,6 +418,25 @@
     return ultimo;
   }
 
+  function mesmaOrigem(storage, uid, copia) {
+    if (!copia || copia.vazio) return true;
+    if (storage.getItem(VINCULO) === uid && lerBase(storage, uid) != null) return true;
+    const local = lerDocumento(storage);
+    if (local.ok && !local.vazio && copia.documento && impressao(local.documento) === impressao(copia.documento)) return true;
+    return false;
+  }
+
+  function associarSeSeguro(storage, uid, copia) {
+    const antes = storage.getItem(KEY);
+    if (!uid) return { ok: false, motivo: 'sessao_ausente' };
+    const vinculo = storage.getItem(VINCULO);
+    if (vinculo && vinculo !== uid) return { ok: false, motivo: 'outra_conta' };
+    if (!mesmaOrigem(storage, uid, copia || { vazio: true })) return { ok: false, motivo: 'outra_origem' };
+    const r = associar(storage, uid, true, false);
+    if (storage.getItem(KEY) !== antes) return { ok: true, motivo: 'associado', localMudou: true };
+    return r;
+  }
+
   function restaurar(storage, documento, confirmar) {
     if (confirmar !== true) return { ok: false, escreveu: false, motivo: 'sem_confirmacao' };
     const v = aceitaEnvio(documento);
@@ -387,34 +455,34 @@
 
   function pedirTroca(perguntar) {
     if (typeof perguntar !== 'function') return false;
-    return perguntar('Trocar a conta associada a estes lançamentos?\n\nA conta Google desta sessão passa a receber as cópias novas deste aparelho. A conta anterior deixa de recebê-las. Os lançamentos deste aparelho não são apagados.\n\n' + TEXTO_CONSENTIMENTO) === true;
+    return perguntar('Trocar a conta deste backup?\n\nA conta Google desta sessão passa a receber os backups novos deste aparelho. A conta anterior deixa de recebê-los. Os lançamentos deste aparelho não são apagados.\n\n' + TEXTO_CONSENTIMENTO) === true;
   }
 
   function textoNuvem(associada) {
-    if (associada) return 'A cópia na conta está ligada. Cada lançamento salvo é enviado para a conta associada.';
-    return 'A cópia na conta está desligada.';
+    if (associada) return 'Backup da conta ligado. Cada lançamento salvo também vai para a sua conta.';
+    return 'O backup da conta está desligado.';
   }
 
   function textoEstado(fila) {
     const estado = fila && fila.estado;
-    if (estado === 'pendente') return 'Salvo neste aparelho. Envio da cópia da conta pendente.';
-    if (estado === 'enviando') return 'Salvo neste aparelho. Enviando a cópia da conta.';
-    if (estado === 'enviado') return 'Salvo neste aparelho e enviado com a revisão que este aparelho já conhecia.';
+    if (estado === 'pendente') return 'Salvo neste aparelho. O backup da conta ainda vai sair.';
+    if (estado === 'enviando') return 'Salvo neste aparelho. Enviando o backup da conta.';
+    if (estado === 'enviado') return 'Salvo neste aparelho e no backup da conta.';
     if (estado === 'conflito') return MENSAGEM_CONFLITO;
     if (estado === 'bloqueado') return MENSAGEM_SEM_BASE;
     if (estado === 'ambiguo') return MENSAGEM_AMBIGUO;
     if (estado === 'erro' && fila.motivo === 'carga_grande') return MENSAGEM_GRANDE;
     if (estado === 'erro' && fila.motivo === 'quota_revisao') return MENSAGEM_REVISAO;
     if (estado === 'erro') return 'Salvo neste aparelho. O envio não concluiu. Os lançamentos continuam aqui.';
-    return 'Os lançamentos continuam neste aparelho. A cópia na conta só começa depois que você associar a conta Google.';
+    return 'Os lançamentos continuam neste aparelho. O backup da conta começa depois que você entrar.';
   }
 
   const api = {
     KEY, BRUTO, COPIA, VINCULO, CONSENTIMENTO, BASE, FILA, TABELA,
-    LIMITE_BYTES, LIMITE_LANCAMENTOS, LIMITE_REVISAO, LIMITE_PAUSAS, TEXTO_CONSENTIMENTO,
+    LIMITE_BYTES, LIMITE_LANCAMENTOS, LIMITE_REVISAO, LIMITE_PAUSAS, ENVIO_PRESO_MS, TEXTO_CONSENTIMENTO,
     MENSAGEM_CONFLITO, MENSAGEM_SEM_BASE, MENSAGEM_AMBIGUO, MENSAGEM_GRANDE, MENSAGEM_REVISAO,
     aceitaEnvio, lerDocumento, guardarBruto, associar, podeEnviar, lerBase, gravarBase,
-    anotarMudanca, retomarFila, lerFila, registrarCopiaAceita, enviar, enviarDaBase, rodarFila, restaurar, pedirAssociacao, pedirTroca, textoNuvem, textoEstado
+    anotarMudanca, retomarFila, lerFila, registrarCopiaAceita, enviar, enviarDaBase, rodarFila, restaurar, pedirAssociacao, pedirTroca, textoNuvem, textoEstado, mesmaOrigem, associarSeSeguro, lerPropria
   };
   root.FolhaCopiaConta = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

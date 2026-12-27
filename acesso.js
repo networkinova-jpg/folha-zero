@@ -162,7 +162,7 @@
       ? 'A chave pública foi encontrada, mas o Google e o e-mail ainda não foram validados. Nada é enviado e a senha não fica salva aqui.'
       : modoTeste
       ? 'O login está desligado neste aplicativo de teste. Seus lançamentos de teste continuam só neste aparelho.'
-      : 'O login com Google para a cópia na conta fica no cartão Backup, mais abaixo.';
+      : 'O login com Google para o backup da conta fica no cartão Backup.';
     let painel;
     if (!sessao || sessao.papel !== 'proprietario' || !ehProprietario(meta, sessao)) {
       painel = modoTeste

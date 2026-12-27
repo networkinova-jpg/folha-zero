@@ -71,18 +71,24 @@ test('a demonstração mostra setores, pausas e não leva valor', () => {
   const prestador = tela.vista({ sessao: true, papel: 'prestador' });
   assert.equal(prestador.prestador, true);
   assert.equal(prestador.gerente, false);
+  const dono = tela.vista({ sessao: true, papel: 'nenhum', dono: true });
+  assert.equal(dono.dono, true);
+  assert.equal(dono.prestador, false);
+  assert.equal(dono.gerente, false);
   assert.match(tela.textoConsentimento('Oficina Exemplo'), /OS, veículo, setor/);
   assert.match(tela.textoConsentimento('Oficina Exemplo'), /ficam só no celular/);
   assert.match(tela.FRASE_REVOGAR, /Nada é apagado do celular/);
 });
 
 test('a página da gestão fica fora do app publicado e não desenha valor', () => {
-  ['Entrada', 'Início', 'Por setor', 'Pausas e gargalos', 'SLA', 'Equipes e convites', 'Consentimento', 'Celular ativo', 'Revogar consentimento'].forEach((titulo) => {
+  ['Entrar na Gestão', 'Início', 'Por setor', 'Pausas e gargalos', 'SLA', 'Equipes e convites', 'Precisa de convite', 'Instalar a Gestão no celular'].forEach((titulo) => {
     assert.equal(html.includes(titulo), true, titulo);
   });
   assert.equal(html.includes(tela.ROTULO_EXEMPLO), true);
   assert.equal(html.includes(tela.FRASE_EXPIRADA), true);
   assert.equal(html.includes('Ver demonstração com dados de exemplo'), true);
+  assert.equal(html.includes('manifest-gestao.webmanifest'), true);
+  assert.equal(html.includes('Peça um convite ao gestor da empresa'), true);
   assert.equal(html.includes('Nenhum e-mail é enviado'), true);
   assert.equal(html.includes('folhazero_v1'), false);
   assert.equal(html.includes('innerHTML'), false);

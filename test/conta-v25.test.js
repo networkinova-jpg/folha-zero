@@ -9,6 +9,7 @@ const raiz = path.join(__dirname, '..');
 test('a aba Conta guarda impostos e o funil da equipe, sem aba Impostos', () => {
   const index = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
   assert.equal(index.includes('data-view="impostos"'), false);
+  assert.equal(index.includes('data-view="ajustes"'), false);
   assert.equal(index.includes('id="view-impostos"'), false);
   assert.equal(index.includes('id="s-aliquota-unica"'), true);
   assert.equal(index.includes('Participar de uma equipe'), true);

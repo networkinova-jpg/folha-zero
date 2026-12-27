@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const CHAVE_APARELHO = 'folhazero_teste_dispositivo';
 
 let supabaseAtual = null;
-let estado = { sessao: false, situacao: '', papel: 'nenhum', demonstracao: false, sqlAusente: false };
+let estado = { sessao: false, situacao: '', papel: 'nenhum', demonstracao: false, sqlAusente: false, dono: false, emailDono: '' };
 const slaManual = {};
 let telaAtual = 'inicio';
 let dados = null;
@@ -109,8 +109,10 @@ function desenhar() {
   $('st-sql').classList.toggle('hidden', !v.sqlAusente);
   $('painel').classList.toggle('hidden', !v.painel);
   $('nav-gerente').classList.toggle('hidden', !v.gerente);
+  $('painel').classList.toggle('com-menu', !!v.gerente);
   $('st-exemplo').classList.toggle('hidden', !v.demonstracao);
   $('tela-prestador').classList.toggle('hidden', !v.prestador);
+  if ($('tela-dono')) $('tela-dono').classList.toggle('hidden', !v.dono);
   T.TELAS_GERENTE.forEach((nome) => {
     const bloco = $('tela-' + nome);
     if (bloco) bloco.classList.toggle('hidden', !v.gerente || telaAtual !== nome);
@@ -119,7 +121,7 @@ function desenhar() {
     el.classList.toggle('primary', el.getAttribute('data-tela') === telaAtual);
   });
   texto('chip-modo', estado.demonstracao ? 'Demonstração local' : 'Ao vivo');
-  texto('chip-papel', v.gerente ? 'Gestor' : (v.prestador ? 'Prestador' : ''));
+  texto('chip-papel', v.gerente ? 'Gestor' : (v.dono ? 'Dono' : (v.prestador ? 'Prestador' : '')));
   if (v.gerente && dados) pintarGerente();
   if (v.prestador) pintarPrestador();
 }
@@ -188,8 +190,10 @@ function pintarGerente() {
     setores.appendChild(botaoSetor);
   });
   const carros = limpar('lista-carros');
-  if (!painel.os.length) carros.appendChild(paragrafo('Nenhum carro neste filtro.'));
+  const vazioOs = filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? 'Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor.' : 'Nenhum carro agora. Quando um prestador lançar, ele aparece aqui.';
+  if (!painel.os.length) carros.appendChild(paragrafo(vazioOs));
   painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
+  desenharTabelaOs(painel.os, vazioOs);
   desenharEquipesInicio(geral);
   const pausas = limpar('lista-pausas');
   painel.pausas.forEach((item) => {
@@ -205,6 +209,7 @@ function pintarGerente() {
   const sla = limpar('lista-sla');
   geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
   const equipes = limpar('lista-equipes');
+  if (!(dados.equipes || []).length) equipes.appendChild(paragrafo('Nenhuma equipe ainda. Crie a primeira no quadro acima.'));
   (dados.equipes || []).forEach((equipe) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-linha';
@@ -213,13 +218,17 @@ function pintarGerente() {
     bloco.appendChild(nome);
     bloco.appendChild(selo(equipe.status === 'ativa' ? 'Ativa' : 'Arquivada'));
     if (equipe.status === 'ativa') {
-      const acao = botao('Arquivar', () => arquivarEquipe(equipe));
+      const acao = botao('Arquivar', () => {
+        if (!window.confirm('Arquivar a equipe ' + (equipe.nome || '') + '?')) return;
+        arquivarEquipe(equipe);
+      });
       acao.classList.add('ux-arquivar');
       bloco.appendChild(acao);
     }
     equipes.appendChild(bloco);
   });
   const convites = limpar('lista-convites');
+  if (!(dados.convites || []).length) convites.appendChild(paragrafo('Nenhum convite ainda. Gere um código e envie ao prestador.'));
   (dados.convites || []).forEach((convite) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-item';
@@ -234,7 +243,10 @@ function pintarGerente() {
       }
     });
     bloco.appendChild(botaoCopia);
-    if (convite.status === 'rascunho') bloco.appendChild(botao('Cancelar', () => cancelarConvite(convite)));
+    if (convite.status === 'rascunho') bloco.appendChild(botao('Cancelar', () => {
+      if (!window.confirm('Cancelar este convite?')) return;
+      cancelarConvite(convite);
+    }));
     convites.appendChild(bloco);
   });
   const vinculos = limpar('lista-vinculos');
@@ -383,9 +395,9 @@ function blocoSla(item) {
   bloco.appendChild(rotulo);
   const media = document.createElement('p');
   media.className = 'hint';
-  const origem = item.manual ? 'manual' : (item.usouMedia ? 'média móvel' : 'padrão 8h');
-  media.textContent = 'SLA em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
-    + (item.mediaRealMin != null ? ' Média móvel: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
+  const origem = item.manual ? 'ajuste manual' : (item.usouMedia ? 'média dos últimos carros' : 'padrão de 8 horas');
+  media.textContent = 'Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
+    + (item.mediaRealMin != null ? ' Média: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
   bloco.appendChild(media);
   const campos = document.createElement('div');
   campos.className = 'ux-par';
@@ -423,6 +435,81 @@ function blocoSla(item) {
 
 function GestoesLogica() {
   return globalThis.FolhaGestaoProducao;
+}
+
+let ordemOs = { chave: 'os', dir: 1 };
+
+function linhaOs(card) {
+  const etapas = card.etapas || [];
+  const atual = etapas.find((etapa) => !etapa.dataTermino) || etapas[etapas.length - 1] || {};
+  const pausas = etapas.reduce((n, etapa) => n + ((etapa.pausasOperacao || []).length), 0);
+  return {
+    os: card.os || 'Sem OS',
+    veiculo: card.veiculo || 'Veículo não informado',
+    setor: atual.setor || atual.grupo || '',
+    status: atual.situacao || '',
+    inicio: [atual.dataInicio, atual.horaInicioTexto].filter(Boolean).join(' '),
+    tempo: atual.tempo || '',
+    sla: card.slaTexto || '',
+    pausas: pausas,
+    slaNum: card.slaRealMin == null ? -1 : card.slaRealMin
+  };
+}
+
+function desenharTabelaOs(lista, vazioTexto) {
+  const caixa = limpar('tabela-os');
+  if (!caixa) return;
+  if (!lista.length) {
+    caixa.appendChild(paragrafo(vazioTexto));
+    return;
+  }
+  const linhas = lista.map(linhaOs).sort((a, b) => {
+    const chave = ordemOs.chave;
+    const va = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? a.slaNum : a.pausas) : String(a[chave] || '');
+    const vb = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? b.slaNum : b.pausas) : String(b[chave] || '');
+    if (va < vb) return -1 * ordemOs.dir;
+    if (va > vb) return 1 * ordemOs.dir;
+    return 0;
+  });
+  const wrap = document.createElement('div');
+  wrap.className = 'ux-tabela-wrap';
+  const tabela = document.createElement('table');
+  tabela.className = 'ux-tabela';
+  const cab = document.createElement('thead');
+  const trh = document.createElement('tr');
+  [['os', 'OS'], ['veiculo', 'Veículo'], ['setor', 'Setor'], ['status', 'Status'], ['inicio', 'Início'], ['tempo', 'Tempo útil'], ['sla', 'SLA esperado e real'], ['pausas', 'Pausas']].forEach((par) => {
+    const th = document.createElement('th');
+    if (par[0] === 'pausas') th.className = 'num';
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.textContent = par[1] + (ordemOs.chave === par[0] ? (ordemOs.dir > 0 ? ' ↑' : ' ↓') : '');
+    botao.addEventListener('click', () => {
+      if (ordemOs.chave === par[0]) ordemOs.dir *= -1;
+      else ordemOs = { chave: par[0], dir: 1 };
+      desenhar();
+    });
+    th.appendChild(botao);
+    trh.appendChild(th);
+  });
+  cab.appendChild(trh);
+  tabela.appendChild(cab);
+  const corpo = document.createElement('tbody');
+  linhas.forEach((item) => {
+    const tr = document.createElement('tr');
+    [item.os, item.veiculo, item.setor, item.status, item.inicio, item.tempo, item.sla].forEach((valor) => {
+      const td = document.createElement('td');
+      td.textContent = valor;
+      tr.appendChild(td);
+    });
+    const tdP = document.createElement('td');
+    tdP.className = 'num';
+    tdP.textContent = String(item.pausas);
+    tr.appendChild(tdP);
+    corpo.appendChild(tr);
+  });
+  tabela.appendChild(corpo);
+  wrap.appendChild(tabela);
+  caixa.appendChild(wrap);
 }
 
 function cartaoOs(card) {
@@ -517,14 +604,7 @@ function seloAlmoco() {
 }
 
 function pintarPrestador() {
-  texto('st-prestador', dados && dados.empresaNome ? 'Empresa: ' + dados.empresaNome + '. Status: ' + (dados.statusVinculo || 'sem vínculo') : 'Você ainda não tem vínculo. Aceite um código de convite.');
-  texto('st-visto', T.textoConsentimento(dados && dados.empresaNome));
-  texto('st-celular', 'Fica só no celular: ' + T.SO_CELULAR.join(', ') + '.');
-  texto('st-revoga', T.FRASE_REVOGAR);
-  const aparelho = dados && dados.dispositivo;
-  texto('st-aparelho', aparelho && aparelho.ativo
-    ? 'Aparelho ativo: ' + (aparelho.rotulo || aparelho.dispositivo_id)
-    : 'Nenhum aparelho ativo nesta conta. Este navegador pode assumir a vez.');
+  texto('st-prestador', 'Esta área é para o gestor. Peça um convite ao gestor da empresa.');
 }
 
 function entrarDemonstracao() {
@@ -634,7 +714,12 @@ async function conferir() {
   estado.empresaId = posicao.data.empresa_id || null;
   estado.empresaNome = posicao.data.empresa_nome || '';
   if (estado.papel === 'gerente' || estado.papel === 'gestor' || estado.papel === 'equipe' || estado.papel === 'lider') await carregarGerente();
-  else await carregarPrestador(posicao.data);
+  else {
+    const eu = await criarChamada(supabase)('painel_eu');
+    estado.dono = !!(eu.ok && eu.data && eu.data.dono);
+    if (estado.dono) { estado.emailDono = eu.data.email || ''; desenhar(); return; }
+    await carregarPrestador(posicao.data);
+  }
 }
 
 async function sair() {
@@ -651,23 +736,31 @@ async function entrarDeNovo() {
   if (!r.ok) texto('st-expirada-extra', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 }
 
+function mostrarCarga(ligada) {
+  const el = $('st-carregando');
+  if (el) el.hidden = !ligada;
+}
+
 async function iniciar() {
   const aviso = G.erroVisivelNaUrl(window.location.href);
   if (aviso) texto('st-entrada', aviso);
+  mostrarCarga(true);
   const supabase = cliente();
   supabaseAtual = supabase;
   if (!supabase) {
-    texto('st-entrada', 'A chave pública de teste não está disponível.');
+    mostrarCarga(false);
+    texto('st-entrada', 'Não foi possível abrir a Gestão agora.');
     desenhar();
     return;
   }
   let sess;
   try { sess = await supabase.auth.getSession(); }
-  catch (_) { estado.situacao = 'erro_temporario'; desenhar(); return; }
+  catch (_) { mostrarCarga(false); estado.situacao = 'erro_temporario'; desenhar(); return; }
   const usuario = sess.data && sess.data.session && sess.data.session.user;
-  if (!usuario) { estado.sessao = false; desenhar(); return; }
+  if (!usuario) { mostrarCarga(false); estado.sessao = false; desenhar(); return; }
   estado.sessao = true;
   await conferir();
+  mostrarCarga(false);
 }
 
 document.querySelectorAll('#nav-gerente [data-tela]').forEach((el) => {
@@ -685,6 +778,39 @@ $('btn-sair-demo').addEventListener('click', () => {
 });
 $('busca-carro').addEventListener('input', () => { filtro.busca = $('busca-carro').value; desenhar(); });
 $('btn-demo-entrada').addEventListener('click', entrarDemonstracao);
+if ($('btn-demo-dono')) $('btn-demo-dono').addEventListener('click', entrarDemonstracao);
+if ($('form-dono-empresa')) $('form-dono-empresa').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const nome = ($('dono-empresa-nome') && $('dono-empresa-nome').value || '').trim().replace(/\s+/g, ' ');
+  if (!nome) { texto('st-dono', 'Digite o nome da empresa.'); return; }
+  const supabase = supabaseAtual;
+  if (!supabase || !estado.emailDono) { texto('st-dono', 'Entre de novo com a conta do Dono.'); return; }
+  const chamar = criarChamada(supabase);
+  const lista = await chamar('painel_listar_empresas');
+  if (!lista.ok) { texto('st-dono', 'Não foi possível ler as empresas agora.'); return; }
+  const chave = nome.toLowerCase();
+  const existente = (lista.data || []).find((item) => String(item.nome || '').trim().replace(/\s+/g, ' ').toLowerCase() === chave);
+  let codigo = '';
+  if (existente) {
+    const convite = await chamar('painel_criar_convite', { p_email: estado.emailDono, p_tipo: 'gerente', p_empresa: existente.id });
+    if (!convite.ok) { texto('st-dono', 'Não foi possível criar o convite agora.'); return; }
+    codigo = convite.data && convite.data.codigo;
+  } else {
+    const criada = await chamar('painel_criar_empresa', { p_nome: nome, p_email: estado.emailDono });
+    if (!criada.ok) { texto('st-dono', 'Não foi possível cadastrar a empresa agora.'); return; }
+    codigo = criada.data && criada.data.codigo;
+  }
+  const aceito = await chamar('painel_aceitar_convite', { p_codigo: codigo });
+  if (!aceito.ok) { texto('st-dono', 'A empresa foi preparada, mas o aceite não concluiu.'); return; }
+  const pedidos = await chamar('painel_listar_pedidos');
+  const meu = ((pedidos.ok && pedidos.data) || []).find((item) => item.status === 'pendente' && String(item.email || '').toLowerCase() === String(estado.emailDono).toLowerCase());
+  if (!meu) { texto('st-dono', 'O pedido não apareceu. Abra o Painel e confirme.'); return; }
+  const decisao = await chamar('painel_decidir_pedido', { p_pedido: meu.id, p_aprovar: true });
+  if (!decisao.ok) { texto('st-dono', 'Não foi possível confirmar o gestor agora.'); return; }
+  texto('st-dono', 'Empresa pronta. Abrindo a Gestão.');
+  await conferir();
+});
+$('btn-demo-sql').addEventListener('click', entrarDemonstracao);
 $('btn-demo-sql').addEventListener('click', entrarDemonstracao);
 if ($('btn-sair')) $('btn-sair').addEventListener('click', sair);
 $('btn-sair-expirada').addEventListener('click', sair);
@@ -784,4 +910,30 @@ $('btn-trocar').addEventListener('click', async () => {
   texto('st-aparelho', 'Este aparelho ficou ativo. O outro deixa de enviar até confirmar de novo.');
 });
 
+function prepararInstalacao() {
+  const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  if (standalone) document.body.classList.add('gestao-instalada');
+  const caixa = $('instalar-gestao');
+  const botao = $('btn-instalar-gestao');
+  if (standalone && caixa) caixa.classList.add('hidden');
+  let pedido = null;
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    pedido = ev;
+    if (botao) botao.classList.remove('hidden');
+  });
+  if (botao) botao.addEventListener('click', async () => {
+    if (!pedido) return;
+    botao.disabled = true;
+    try { await pedido.prompt(); } catch (_) {}
+    pedido = null;
+    botao.classList.add('hidden');
+    botao.disabled = false;
+  });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+prepararInstalacao();
 iniciar();

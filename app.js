@@ -9,11 +9,14 @@ const SIT_CLS = ['processo', 'alerta', 'alerta', 'alerta', 'alerta', 'etapa', 'v
 const SIT_INICIAL = 'Em processo', SIT_FIN = 'Finalizado', SIT_DESTAQUE = 'Aguardando etapa anterior';
 /* v16: nomes antigos (v15) de situação viram os novos */
 const SIT_MIGRAR = { 'Aguardando equipe': 'Aguardando etapa anterior', 'Pronto, aguardando outro setor': 'Aguardando etapa anterior', 'Problema elétrico': 'Problemas elétricos', 'Aguardando ajuste': 'Aguardando ajuste da produção' };
-/* v17: motivos de pausa = situações da lista oficial, menos Em processo e Finalizado */
-const MOTIVOS_PAUSA = SITUACOES.filter(s => s !== SIT_INICIAL && s !== SIT_FIN);
+/* v26e: motivos de pausa em lista fixa. Dados antigos ficam como foram gravados. */
+const MOTIVOS_PAUSA = ['Almoço', 'Café', 'Falta de peça', 'Aguardando aprovação', 'Outro'];
 const MOTIVO_FIM = 'Fim de expediente'; // v19: motivo especial (não é situação); não conta no tempo útil do carro
-const MOTIVO_ALMOCO = 'Almoço/café'; // v24: mesma regra do fim de expediente; não conta no tempo útil
-const OUTRO_MAX = 60; // v18: motivo de pausa digitado ("Outro motivo")
+const MOTIVO_ALMOCO = 'Almoço/café'; // v24: legado; mesma regra do fim de expediente; não conta no tempo útil
+const MOTIVO_ALMOCO_NOVO = 'Almoço';
+const MOTIVO_CAFE = 'Café';
+const MOTIVO_OUTRO = 'Outro';
+const OUTRO_MAX = 60; // v18: texto antigo de pausa, só para leitura do que já estava gravado
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DT_RE = /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/; // data e hora local 'AAAA-MM-DDTHH:MM'
@@ -159,7 +162,7 @@ function pausaInfoHtml(e) { const p = pausaAberta(e); return !p ? '' : ehFimExp(
 function pausasTotalMin(e) { return (e.pausas || []).reduce((s, p) => s + (p.fim ? Math.max(0, dtMin(p.fim) - dtMin(p.inicio)) : 0), 0); }
 /* v18: motivo digitado. Fora da lista oficial conta como "outro" (agrupado pelo texto, sem diferenciar maiúsculas e espaços) */
 function ehFimExp(p) { return !!p && !p.outro && p.motivo === MOTIVO_FIM; }
-function ehAlmoco(p) { return !!p && !p.outro && p.motivo === MOTIVO_ALMOCO; }
+function ehAlmoco(p) { return !!p && !p.outro && (p.motivo === MOTIVO_ALMOCO || p.motivo === MOTIVO_ALMOCO_NOVO || p.motivo === MOTIVO_CAFE); }
 function ehForaUtil(p) { return ehFimExp(p) || ehAlmoco(p); }
 function ehOutro(p) { return !!p.outro || (!MOTIVOS_PAUSA.includes(p.motivo) && p.motivo !== MOTIVO_FIM && p.motivo !== MOTIVO_ALMOCO); }
 const normMotivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -178,7 +181,7 @@ function duracaoUtil(e) {
   return f > 0 ? { min: Math.max(0, d.min - f), horas: true, util: true, fora: f, bruto: d.min } : d;
 }
 function limpaMotivo(t) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, OUTRO_MAX); }
-function chaveMotivo(p) { return ehFimExp(p) ? MOTIVO_FIM : ehAlmoco(p) ? MOTIVO_ALMOCO : ehOutro(p) ? 'outro:' + String(p.motivo || '').replace(/\s+/g, ' ').trim().toLowerCase() : p.motivo; }
+function chaveMotivo(p) { return ehFimExp(p) ? MOTIVO_FIM : ehAlmoco(p) ? p.motivo : ehOutro(p) ? 'outro:' + String(p.motivo || '').replace(/\s+/g, ' ').trim().toLowerCase() : p.motivo; }
 function motivoChip(m, outro, fimExp) { return fimExp ? `<span class="chip sit sit-fimexp">${esc(m)}</span>` : outro ? `<span class="chip sit sit-outro">${esc(m)}</span>` : sitChip(m); }
 function botaoPausa(e) { return pausaAberta(e) ? '<button type="button" class="btn small act-pausa retomar">▶ Retomar</button>' : '<button type="button" class="btn small act-pausa pausar">⏸ Pausar</button>'; }
 function fmtDiasDec(min) { const n = min / 1440; return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${Math.round(n * 10) === 10 ? 'dia' : 'dias'}`; }
@@ -311,14 +314,13 @@ function show(view) {
 }
 document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { if (b.dataset.view === 'lancar' && !$('#f-id').value && bloqueadoNovo()) return; show(b.dataset.view); });
 function currentView() { const v = document.querySelector('.view.active'); return v ? v.id.replace('view-', '') : 'painel'; }
-function renderBrand() { const b = document.getElementById('brand-sub'); if (b) b.textContent = DB.settings.operador ? `${DB.settings.operador} · ${DB.settings.setorOperador || 'Tapeçaria'}` : 'Cadastre seu nome na aba Empresas'; }
+function renderBrand() { const b = document.getElementById('brand-sub'); if (b) b.textContent = DB.settings.operador ? `${DB.settings.operador} · ${DB.settings.setorOperador || 'Tapeçaria'}` : 'Cadastre seu nome na aba Conta'; }
 function render(view = currentView()) {
   DB.entries.forEach(normEntry);
   renderBrand();
   if (view === 'painel') renderPainel();
   if (view === 'lista') renderLista();
   if (view === 'folha') renderFolha();
-  if (view === 'ajustes') renderAjustes();
   if (view === 'conta') { renderAjustes(); renderImpostos(); }
   if (view === 'lancar') atualizaValorPadraoBtn();
   if (view === 'relatorios') { if (RSUB === 'mes') renderRelMes(); else renderRelatorios(); }
@@ -412,12 +414,12 @@ function renderPainel() {
         <label>Status<select class="st-sel" data-emp="${esc(emp)}" aria-label="Status da quinzena">${STATUS.map(s => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
         <label>Outros descontos (R$)<input type="text" class="desc-in" data-emp="${esc(emp)}" inputmode="decimal" autocomplete="off" spellcheck="false" value="${t.outros ? valorInput(t.outros) : ''}" placeholder="0,00"></label>
       </div>
-      <p class="hint">Toque no cartão para abrir a folha. O imposto é calculado pela alíquota da empresa (aba Empresas). Ajudante e descontos não saem na folha.</p>
+      <p class="hint">Toque no cartão para abrir a folha. Ajudante e descontos não saem na folha.</p>
     </div>`;
   });
   $('#p-fin').textContent = finInicio; $('#p-and').textContent = and.length; $('#p-money').innerHTML = totaisHtml(tot);
   const algum = EMPRESAS.some(emp => entradasQuinzena(emp, ano, mes, q).length);
-  if (!algum && !VER_TODAS) html = '<p class="empty card">Nenhuma empresa com carros nesta quinzena.</p>';
+  if (!algum && !VER_TODAS) html = '<p class="empty card">Nenhuma empresa com carros nesta quinzena. Toque em Lançar carro para começar.</p>';
   const mostrarToggle = VER_TODAS || ocultas > 0;
   html += mostrarToggle ? `<button type="button" class="btn ghost small toggle-emp" id="p-ver-todas" aria-expanded="${VER_TODAS}">${VER_TODAS ? 'Ocultar empresas sem carros' : `Ver todas as empresas (${ocultas} sem carros)`}</button>` : '';
   $('#p-cards').innerHTML = html;
@@ -435,7 +437,7 @@ function renderPainel() {
   });
   $('#p-and-count').textContent = and.length;
   $('#p-andamento').innerHTML = and.length ? and.map(e => { const d = diffDias(e.dataInicio, hojeISO()); return `<div class="mini${e.situacao === SIT_DESTAQUE ? ' is-etapa' : ''}${pausaAberta(e) ? ' is-pausado' + (ehFimExp(pausaAberta(e)) ? ' is-fimexp' : '') : ''}" data-id="${e.id}"><div><div class="t">OS ${esc(e.os)} · ${esc(e.veiculo)}</div><div class="s">${esc(e.empresa)} · ${esc(e.setor)} · início ${fmtDataHora(e.dataInicio, e.horaInicio)} · ${d <= 0 ? 'desde hoje' : `há ${plDias(d)}`}</div>
-    <button type="button" class="chip-btn act-sit" aria-label="Mudar situação do carro OS ${esc(e.os)}">${sitChip(e.situacao)}<span class="chev">▾</span></button>${pausaInfoHtml(e)}</div><div class="mini-acts">${botaoPausa(e)}<button type="button" class="btn ok small act-fin">Finalizar</button></div></div>`; }).join('') : '<p class="empty">Nenhum carro em andamento.</p>';
+    <button type="button" class="chip-btn act-sit" aria-label="Mudar situação do carro OS ${esc(e.os)}">${sitChip(e.situacao)}<span class="chev">▾</span></button>${pausaInfoHtml(e)}</div><div class="mini-acts">${botaoPausa(e)}<button type="button" class="btn ok small act-fin">Finalizar</button></div></div>`; }).join('') : '<p class="empty">Nenhum carro em andamento. Toque em Lançar carro para começar.</p>';
   $('#p-andamento').querySelectorAll('.mini').forEach(m => { m.querySelector('.act-fin').onclick = () => finalizar(m.dataset.id); m.querySelector('.act-sit').onclick = () => mudarSituacao(m.dataset.id); m.querySelector('.act-pausa').onclick = () => alternarPausa(m.dataset.id); });
   renderAlertas();
   const ult = DB.entries.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
@@ -475,8 +477,10 @@ function entryHtml(e) {
     <div class="btns">
       ${fin ? '' : botaoPausa(e) + '<button type="button" class="btn ok small act-fin">Finalizar</button>'}
       <button type="button" class="btn ghost small act-edit">Editar</button>
+    </div>
+    <details class="mais-acoes"><summary>Mais</summary>
       <button type="button" class="btn ghost small act-del" style="color:var(--err)">Excluir</button>
-    </div></div>`;
+    </details></div>`;
 }
 function bindEntryButtons(root) {
   root.querySelectorAll('.entry').forEach(card => {
@@ -505,7 +509,8 @@ function renderLista() {
     return true;
   }).sort((a, b) => (b.dataTermino || b.dataInicio).localeCompare(a.dataTermino || a.dataInicio) || b.createdAt - a.createdAt);
   $('#l-resumo').textContent = `${list.length} lançamento(s) · bruto ${fmtValor(soma(list))} · ajudante ${fmtValor(somaAj(list))}`;
-  $('#l-lista').innerHTML = list.length ? list.map(entryHtml).join('') : '<p class="empty">Nenhum lançamento encontrado.</p>';
+  const temFiltro = !!(busca || emp || st || de || ate);
+  $('#l-lista').innerHTML = list.length ? list.map(entryHtml).join('') : `<p class="empty">${DB.entries.length ? (temFiltro ? 'Nenhum carro com esses filtros. Toque em Limpar filtros.' : 'Nenhum lançamento encontrado.') : 'Nenhum lançamento ainda. Toque em Lançar para registrar o primeiro carro.'}</p>`;
   bindEntryButtons($('#l-lista'));
 }
 
@@ -552,36 +557,15 @@ async function mudarSituacao(id) {
 async function pausar(id) {
   const e = DB.entries.find(x => x.id === id); if (!e || e.dataTermino) return;
   if (pausaAberta(e)) return retomar(id);
-  const txtOutro = () => limpaMotivo($('#pz-outro') ? $('#pz-outro').value : '');
-  const v = await modal('Pausar carro', `<p><b>OS ${esc(e.os)}</b> · ${esc(e.veiculo)}<br>${esc(e.empresa)} · ${esc(e.setor)}</p><p class="hint">Escolha o motivo da pausa. O tempo parado conta a partir de agora (${agoraHM()}).</p>
-    <div id="pz-outro-box" class="pz-outro-box hidden"><label>Digite o motivo<input type="text" id="pz-outro" maxlength="${OUTRO_MAX}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Ex.: Aguardando cliente"></label>
-    <p id="pz-outro-aviso" class="pz-aviso hidden">Digite o motivo da pausa.</p><button type="button" id="pz-outro-ok" class="btn primary big">⏸ Pausar</button></div>`,
-    [{ label: '🌙 ' + MOTIVO_FIM, value: MOTIVO_FIM, cls: 'sit-opt sit-fimexp pz-fimexp-opt' }, { label: '🍽 ' + MOTIVO_ALMOCO, value: MOTIVO_ALMOCO, cls: 'sit-opt sit-fimexp' }].concat(MOTIVOS_PAUSA.map(m => ({ label: m, value: m, cls: 'sit-opt ' + sitCls(m) }))).concat([
-      { label: 'Outro motivo', value: '', cls: 'sit-opt sit-outro pz-outro-opt', action: () => {
-        const box = $('#pz-outro-box'), ob = $('#m-actions .pz-outro-opt'); ob.after(box); ob.classList.add('atual');
-        box.classList.remove('hidden'); $('#pz-outro').focus(); box.scrollIntoView({ block: 'nearest' }); } },
-      { label: 'Pausar com outro motivo', value: '', cls: 'hidden pz-outro-enviar',
-        validate: () => { const ok = !!txtOutro(); $('#pz-outro-aviso').classList.toggle('hidden', ok); if (!ok) { toast('Digite o motivo da pausa.'); $('#pz-outro').focus(); } return ok; },
-        collect: () => ({ outro: txtOutro() }) },
-      { label: 'Cancelar', value: null }]),
-    () => {
-      const enviar = () => $('#m-actions .pz-outro-enviar').click();
-      $('#pz-outro-ok').onclick = enviar;
-      $('#pz-outro').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); enviar(); } };
-      $('#pz-outro').oninput = () => { if ($('#pz-outro').value.trim()) $('#pz-outro-aviso').classList.add('hidden'); };
-    });
+  const v = await modal('Pausar carro', `<p><b>OS ${esc(e.os)}</b> · ${esc(e.veiculo)}<br>${esc(e.empresa)} · ${esc(e.setor)}</p><p class="hint">Escolha o motivo da pausa. O tempo parado conta a partir de agora (${agoraHM()}).</p>`,
+    [{ label: '🌙 ' + MOTIVO_FIM, value: MOTIVO_FIM, cls: 'sit-opt sit-fimexp pz-fimexp-opt' }].concat(MOTIVOS_PAUSA.map(m => ({ label: m, value: m, cls: ehAlmoco({ motivo: m }) ? 'sit-opt sit-fimexp' : m === MOTIVO_OUTRO ? 'sit-opt sit-outro' : 'sit-opt' }))).concat([
+      { label: 'Cancelar', value: null }]));
   if (!v || e.dataTermino || pausaAberta(e)) return;
   if (!Array.isArray(e.pausas)) e.pausas = [];
-  let pz;
-  if (typeof v === 'object') {
-    const ofic = MOTIVOS_PAUSA.find(m => m.toLowerCase() === v.outro.toLowerCase()); // digitou um motivo da lista: usa o da lista
-    pz = textoFimExp(v.outro) ? { motivo: MOTIVO_FIM, inicio: agoraDT(), fim: null }
-      : textoAlmoco(v.outro) ? { motivo: MOTIVO_ALMOCO, inicio: agoraDT(), fim: null }
-      : ofic ? { motivo: ofic, inicio: agoraDT(), fim: null } : { motivo: v.outro, outro: true, inicio: agoraDT(), fim: null };
-  } else pz = { motivo: v, inicio: agoraDT(), fim: null };
-  e.pausas.push(pz); if (!pz.outro && !ehForaUtil(pz)) e.situacao = pz.motivo; // fim de expediente e almoço não são situação
+  const pz = { motivo: v, inicio: agoraDT(), fim: null };
+  e.pausas.push(pz); // a situação do carro continua a mesma; o motivo da pausa agora é a lista fixa
   e.updatedAt = Date.now();
-  save(); render(); toast(ehAlmoco(pz) ? 'Almoço/café: o tempo do carro para até Retomar' : ehFimExp(pz) ? 'Fim de expediente: o tempo do carro para até Retomar' : 'Pausado: ' + pz.motivo);
+  save(); render(); toast(ehAlmoco(pz) ? pz.motivo + ': o tempo do carro para até Retomar' : ehFimExp(pz) ? 'Fim de expediente: o tempo do carro para até Retomar' : 'Pausado: ' + pz.motivo);
 }
 function retomar(id, sitFinal) {
   const e = DB.entries.find(x => x.id === id); if (!e) return;
@@ -621,18 +605,15 @@ function renderPausasEditor() {
   const box = $('#f-pausas');
   box.innerHTML = EDIT_PAUSAS.length ? EDIT_PAUSAS.map((p, i) => `<div class="pz-row" data-i="${i}">
       <div class="pz-head"><b>Pausa ${i + 1}</b><button type="button" class="btn ghost small pz-del" style="color:var(--err)">Excluir pausa</button></div>
-      <label>Motivo<select class="pz-motivo"><option value="${MOTIVO_FIM}" ${ehFimExp(p) ? 'selected' : ''}>🌙 ${MOTIVO_FIM}</option><option value="${MOTIVO_ALMOCO}" ${ehAlmoco(p) ? 'selected' : ''}>🍽 ${MOTIVO_ALMOCO}</option>${MOTIVOS_PAUSA.map(m => `<option value="${esc(m)}" ${!ehOutro(p) && m === p.motivo ? 'selected' : ''}>${esc(m)}</option>`).join('')}<option value="__outro__" ${ehOutro(p) ? 'selected' : ''}>Outro motivo</option></select></label>
-      <label class="pz-outro-lbl${ehOutro(p) ? '' : ' hidden'}">Motivo digitado<input type="text" class="pz-outro-txt" maxlength="${OUTRO_MAX}" autocomplete="off" autocorrect="off" spellcheck="false" value="${ehOutro(p) ? esc(p.motivo || '') : ''}"></label>
+      <label>Motivo<select class="pz-motivo"><option value="${MOTIVO_FIM}" ${ehFimExp(p) ? 'selected' : ''}>🌙 ${MOTIVO_FIM}</option>${p.motivo === MOTIVO_ALMOCO && !p.outro ? `<option value="${MOTIVO_ALMOCO}" selected>🍽 ${MOTIVO_ALMOCO}</option>` : ''}${MOTIVOS_PAUSA.map(m => `<option value="${esc(m)}" ${!p.outro && m === p.motivo ? 'selected' : ''}>${esc(m)}</option>`).join('')}${ehOutro(p) && p.motivo !== MOTIVO_OUTRO ? `<option value="__legado__" selected>${esc(p.motivo || 'Outro')}</option>` : ''}</select></label>
       <div class="row2"><label>Início<input type="datetime-local" class="pz-ini" autocomplete="off" value="${esc(p.inicio || '')}"></label><label>Fim<input type="datetime-local" class="pz-fim" autocomplete="off" value="${esc(p.fim || '')}"></label></div>
     </div>`).join('') : '<p class="hint">Nenhuma pausa registrada.</p>';
   box.querySelectorAll('.pz-row').forEach(r => {
     const p = EDIT_PAUSAS[+r.dataset.i];
-    const txt = r.querySelector('.pz-outro-txt'), lbl = r.querySelector('.pz-outro-lbl');
     r.querySelector('.pz-motivo').onchange = ev => {
-      if (ev.target.value === '__outro__') { p.outro = true; p.motivo = txt.value; lbl.classList.remove('hidden'); txt.focus(); }
-      else { delete p.outro; p.motivo = ev.target.value; lbl.classList.add('hidden'); }
+      if (ev.target.value === '__legado__') return;
+      delete p.outro; p.motivo = ev.target.value;
     };
-    txt.oninput = () => { p.outro = true; p.motivo = txt.value; };
     r.querySelector('.pz-ini').onchange = ev => { p.inicio = (ev.target.value || '').slice(0, 16); };
     r.querySelector('.pz-fim').onchange = ev => { p.fim = (ev.target.value || '').slice(0, 16) || null; };
     r.querySelector('.pz-del').onclick = () => { EDIT_PAUSAS.splice(+r.dataset.i, 1); renderPausasEditor(); toast('Pausa removida. Toque em Salvar alterações para confirmar.'); };
@@ -643,7 +624,7 @@ function validaPausas(ps) {
   for (let i = 0; i < s.length; i++) {
     const p = s[i];
     if (!DT_RE.test(p.inicio || '')) return 'Informe a data e a hora de início de cada pausa.';
-    if (p.outro && !limpaMotivo(p.motivo)) return 'Digite o motivo de cada pausa com Outro motivo.';
+    if (!limpaMotivo(p.motivo)) return 'Escolha o motivo de cada pausa.';
     if (p.fim && !DT_RE.test(p.fim)) return 'A data e hora de fim de uma pausa está incompleta.';
     if (p.fim && p.fim < p.inicio) return 'O fim de uma pausa não pode ser antes do início.';
     if (!p.fim && i < s.length - 1) return 'Só a última pausa pode ficar sem fim (pausa em andamento).';
@@ -654,6 +635,8 @@ function validaPausas(ps) {
 function resetForm() {
   EDIT_PAUSAS = []; $('#f-pausas-box').classList.add('hidden'); $('#f-pausas').innerHTML = '';
   form.reset(); $('#f-id').value = ''; $('#form-title').textContent = 'Novo lançamento';
+  form.querySelectorAll('.campo-erro').forEach(el => el.classList.add('hidden'));
+  form.querySelectorAll('label.invalido').forEach(el => el.classList.remove('invalido'));
   $('#btn-salvar').textContent = 'Salvar lançamento';
   $('#lbl-termino').classList.add('hidden'); $('#btn-cancelar-edicao').classList.add('hidden'); $('#btn-reabrir').classList.add('hidden');
   atualizaValorPadraoBtn();
@@ -697,15 +680,19 @@ form.onsubmit = async ev => {
   };
   if (id) d.horaTermino = d.dataTermino && HM_RE.test($('#f-hora-termino').value) ? $('#f-hora-termino').value : null;
   const falta = [];
+  const marcar = (id, ruim) => { const err = $('#err-' + id); if (err) err.classList.toggle('hidden', !ruim); const campo = $('#f-' + (id === 'inicio' ? 'inicio' : id)); if (campo && campo.closest('label')) campo.closest('label').classList.toggle('invalido', !!ruim); };
+  marcar('empresa', !d.empresa); marcar('setor', !d.setor); marcar('inicio', !d.dataInicio); marcar('os', !d.os); marcar('veiculo', !d.veiculo);
   if (!d.empresa) falta.push('empresa'); if (!d.setor) falta.push('setor'); if (!d.dataInicio) falta.push('data início');
   if (!d.os) falta.push('OS'); if (!d.veiculo) falta.push('veículo');
-  if (falta.length) { await modal('Campos obrigatórios', `<p>Preencha: <b>${falta.join(', ')}</b>.</p>`, [{ label: 'OK', value: true, cls: 'primary' }]); return; }
-  if (Number.isNaN(d.ajudante) || (d.ajudante != null && d.ajudante < 0)) { await modal('Ajudante inválido', '<p>Digite o valor do ajudante só com números, por exemplo 100 ou 100,00. Deixe vazio se não teve ajudante.</p>', [{ label: 'OK', value: true, cls: 'primary' }]); return; }
+  if (falta.length) { toast('Preencha: ' + falta.join(', ')); const primeiro = form.querySelector('.invalido input, .invalido select'); if (primeiro) primeiro.focus(); return; }
+  marcar('ajudante', Number.isNaN(d.ajudante) || (d.ajudante != null && d.ajudante < 0));
+  if (Number.isNaN(d.ajudante) || (d.ajudante != null && d.ajudante < 0)) { toast('Digite o ajudante só com números, ou deixe vazio.'); $('#f-ajudante').focus(); return; }
   if (d.valor != null && d.ajudante != null && d.ajudante > d.valor) {
     const ok = await confirmar('Ajudante maior que o valor?', `<p>O ajudante (${fmtValor(d.ajudante)}) está maior que o valor do carro (${fmtValor(d.valor)}).</p>`, 'Salvar mesmo assim');
     if (!ok) return;
   }
-  if (Number.isNaN(d.valor)) { await modal('Valor inválido', '<p>Digite o valor só com números, por exemplo 510 ou 510,00.</p>', [{ label: 'OK', value: true, cls: 'primary' }]); return; }
+  marcar('valor', Number.isNaN(d.valor));
+  if (Number.isNaN(d.valor)) { toast('Digite o valor só com números, como 510 ou 510,00.'); $('#f-valor').focus(); return; }
   if (d.dataTermino && d.dataTermino < d.dataInicio) { await modal('Datas inválidas', '<p>A data término não pode ser antes da data início.</p>', [{ label: 'OK', value: true, cls: 'primary' }]); return; }
   if (d.dataTermino && d.dataTermino === d.dataInicio && d.horaInicio && d.horaTermino && d.horaTermino < d.horaInicio) { await modal('Horas inválidas', '<p>No mesmo dia, a hora término não pode ser antes da hora início.</p>', [{ label: 'OK', value: true, cls: 'primary' }]); return; }
   if (id) { const err = validaPausas(EDIT_PAUSAS); if (err) { await modal('Pausas inválidas', `<p>${esc(err)}</p>`, [{ label: 'OK', value: true, cls: 'primary' }]); return; } }
@@ -724,7 +711,7 @@ form.onsubmit = async ev => {
   if (id) {
     const e = DB.entries.find(x => x.id === id);
     const tinhaPausa = !!pausaAberta(e);
-    Object.assign(e, d, { updatedAt: Date.now() }); e.pausas = EDIT_PAUSAS.map(p => { const q = Object.assign({}, p); if (q.outro) { q.motivo = limpaMotivo(q.motivo); const of = textoFimExp(q.motivo) ? MOTIVO_FIM : textoAlmoco(q.motivo) ? MOTIVO_ALMOCO : MOTIVOS_PAUSA.find(m => m.toLowerCase() === q.motivo.toLowerCase()); if (of) { q.motivo = of; delete q.outro; } } return q; }); normEntry(e);
+    Object.assign(e, d, { updatedAt: Date.now() }); e.pausas = EDIT_PAUSAS.map(p => Object.assign({}, p)); normEntry(e);
     if (tinhaPausa && !pausaAberta(e) && !e.dataTermino && MOTIVOS_PAUSA.includes(e.situacao)) e.situacao = SIT_INICIAL;
     save(); resetForm(); toast('Alterações salvas'); show('lista');
   } else {
@@ -1035,20 +1022,26 @@ function renderAcesso() {
   if (!MODO_TESTE && localStorage.getItem('folhazero_v1') !== antes) console.error('acesso alterou folhazero_v1');
 }
 function textoCopiaConta(associada) {
+  if (associada && window.FolhaCopiaConta && typeof FolhaCopiaConta.lerFila === 'function') {
+    const uid = localStorage.getItem('folhazero_conta_vinculo');
+    const fila = uid ? FolhaCopiaConta.lerFila(localStorage, uid) : null;
+    if (fila && fila.estado && fila.estado !== 'enviado' && fila.estado !== 'salvo') return FolhaCopiaConta.textoEstado(fila);
+  }
   if (window.FolhaCopiaConta && typeof FolhaCopiaConta.textoNuvem === 'function') return FolhaCopiaConta.textoNuvem(associada);
-  if (associada) return 'A cópia na conta está ligada. Cada lançamento salvo é enviado para a conta associada.';
-  return 'A cópia na conta está desligada.';
+  if (associada) return 'Backup da conta ligado. Cada lançamento salvo também vai para a sua conta.';
+  return 'O backup da conta está desligado.';
 }
 function renderAjustes() {
   $('#s-operador').value = DB.settings.operador || '';
   $('#s-contador-hint').classList.toggle('hidden', !CONTADOR_URL);
   const aviso = $('#s-nuvem-info');
   const associada = !!localStorage.getItem('folhazero_conta_vinculo');
-  if (aviso) aviso.textContent = MODO_TESTE
+  const copiaPronta = document.getElementById('copia-conta');
+  if (aviso && !(copiaPronta && copiaPronta.dataset.pronto === '1')) aviso.textContent = MODO_TESTE
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');
-  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 25. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
+  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 26. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Faça backup com frequência.';
   renderAcesso();
   fillSelect($('#s-setor-op'), SETORES); $('#s-setor-op').value = DB.settings.setorOperador || 'Tapeçaria';
   $('#s-valores').innerHTML = EMPRESAS.map(e => `<div class="valrow"><span>${esc(e)}</span><input type="text" inputmode="decimal" autocomplete="off" data-emp="${esc(e)}" value="${valorInput(DB.settings.valorPadrao[e])}" placeholder="sem padrão"></div>`).join('');
@@ -1189,7 +1182,7 @@ function renderRelatorios() {
     <div class="s">${g.n} ${g.n === 1 ? 'carro' : 'carros'} · bruto ${fmtValor(g.bruto)} · ajudante ${fmtValor(g.ajudante)} · desconto ${fmtValor(g.desconto)}${g.sv ? ` · ${g.sv} sem valor` : ''}</div>
     <div class="bar"><i style="width:${Math.round(g.bruto / max * 100)}%"></i></div></div>`; }).join('')}</div>` +
     (grp === 'setor' ? '<p class="hint">Por setor, o desconto mostrado é só o imposto. Outros descontos são por empresa e quinzena e entram só no total acima.</p>' : '<p class="hint">Valor da direita: líquido (bruto menos ajudante menos imposto e outros descontos).</p>')
-    : '<p class="empty">Ainda não há carros finalizados. Use Lançar ou Carregar exemplo em Empresas.</p>';
+    : '<p class="empty">Ainda não há carros finalizados. Toque em Lançar, finalize o carro e volte aqui.</p>';
 }
 
 /* ---------- relatório do mês (produtividade) ----------
@@ -1242,9 +1235,9 @@ function consolidadoPausas(fin) {
   /* v18: motivos digitados aparecem com o texto da primeira vez (pela data da pausa), depois dos motivos da lista */
   const rotulo = {}; carros.flatMap(c => (c.e.pausas || []).filter(p => p.fim)).sort((a, b) => a.inicio.localeCompare(b.inicio))
     .forEach(p => { const k = chaveMotivo(p); if (!(k in rotulo)) rotulo[k] = ehOutro(p) ? String(p.motivo).replace(/\s+/g, ' ').trim() : p.motivo; });
-  carros.forEach(c => Object.keys(c.porMotivo).forEach(k => { c.porMotivo[k].motivo = rotulo[k] || k; c.porMotivo[k].outro = k.startsWith('outro:'); c.porMotivo[k].fimExp = k === MOTIVO_FIM || k === MOTIVO_ALMOCO; }));
-  const ordem = MOTIVOS_PAUSA.slice(); Object.keys(rotulo).forEach(k => { if (!ordem.includes(k) && k !== MOTIVO_FIM && k !== MOTIVO_ALMOCO) ordem.push(k); }); ordem.push(MOTIVO_ALMOCO); ordem.push(MOTIVO_FIM); // almoço e fim de expediente por último
-  const motivos = ordem.map(k => ({ motivo: rotulo[k] || k, outro: k.startsWith('outro:'), fimExp: k === MOTIVO_FIM || k === MOTIVO_ALMOCO, min: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].min : 0), 0), qtd: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].qtd : 0), 0) })).filter(m => m.qtd);
+  carros.forEach(c => Object.keys(c.porMotivo).forEach(k => { c.porMotivo[k].motivo = rotulo[k] || k; c.porMotivo[k].outro = k.startsWith('outro:'); c.porMotivo[k].fimExp = k === MOTIVO_FIM || k === MOTIVO_ALMOCO || k === MOTIVO_ALMOCO_NOVO || k === MOTIVO_CAFE; }));
+  const ordem = MOTIVOS_PAUSA.slice(); Object.keys(rotulo).forEach(k => { if (!ordem.includes(k) && k !== MOTIVO_FIM && k !== MOTIVO_ALMOCO) ordem.push(k); }); ordem.push(MOTIVO_ALMOCO); ordem.push(MOTIVO_FIM); // almoço legado e fim de expediente por último
+  const motivos = ordem.map(k => ({ motivo: rotulo[k] || k, outro: k.startsWith('outro:'), fimExp: k === MOTIVO_FIM || k === MOTIVO_ALMOCO || k === MOTIVO_ALMOCO_NOVO || k === MOTIVO_CAFE, min: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].min : 0), 0), qtd: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].qtd : 0), 0) })).filter(m => m.qtd);
   const com = carros.filter(c => c.temHora);
   return { carros, motivos, prodMin: com.reduce((s, c) => s + c.prodMin, 0), totalMin: com.reduce((s, c) => s + c.totalMin, 0),
     pausaMin: carros.reduce((s, c) => s + c.pausaMin, 0), qtd: carros.reduce((s, c) => s + c.qtd, 0), foraMin: carros.reduce((s, c) => s + c.foraMin, 0), foraQtd: carros.reduce((s, c) => s + c.foraQtd, 0), comHora: com.length, semHora: carros.length - com.length };
@@ -1481,6 +1474,8 @@ $('#btn-exemplo').onclick = async () => {
 $('#btn-limpar').onclick = async () => {
   const ok = await confirmar('Apagar todos os dados?', `<p>Isso apaga <b>todos</b> os ${DB.entries.length} lançamento(s), status e descontos das quinzenas deste aparelho. Não dá para desfazer.</p><p>Nome do operador e valores padrão são mantidos.</p>`, 'Sim, apagar tudo', 'danger');
   if (!ok) return;
+  const deNovo = await confirmar('Confirmar de novo?', '<p>Esta é a segunda confirmação. Os lançamentos deste aparelho serão apagados.</p>', 'Apagar mesmo assim', 'danger');
+  if (!deNovo) return;
   DB.entries = []; DB.quinzenas = {}; DB.descontos = {}; save(); render(); toast('Dados apagados');
 };
 
@@ -1495,7 +1490,7 @@ async function boasVindas() {
   const r = await modal('Bem-vindo ao Folha Zero', `<p>Antes de começar, digite seu nome. Ele sai no cabeçalho e na assinatura do Operador da folha.</p>
     <label>Seu nome<input type="text" id="bv-nome" autocomplete="off" spellcheck="false" placeholder="Nome e sobrenome"></label>
     <label>Seu setor<select id="bv-setor">${opts}</select></label>
-    <p class="hint">Dá para mudar depois na aba Empresas, no quadro Operador.</p>`,
+    <p class="hint">Dá para mudar depois na aba Conta, no quadro Operador.</p>`,
     [{ label: 'Começar', cls: 'primary', validate: () => { if (!$('#bv-nome').value.trim()) { toast('Digite seu nome'); return false; } return true; }, collect: () => ({ nome: $('#bv-nome').value.trim(), setor: $('#bv-setor').value }) }]);
   if (r && r.nome) { DB.settings.operador = r.nome; DB.settings.setorOperador = r.setor || 'Tapeçaria'; if (!DB.settings.trialInicio) DB.settings.trialInicio = new Date().toISOString(); save(); render(); toast('Tudo pronto, ' + r.nome.split(' ')[0]); }
 }

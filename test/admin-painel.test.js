@@ -78,6 +78,9 @@ test('a página do painel fica fora do app publicado', () => {
   assert.equal(html.includes('Usuários ativos'), true);
   assert.equal(html.includes('Licenças a vencer'), true);
   assert.equal(html.includes('Empresas ativas'), true);
+  assert.equal(html.includes('Nome da empresa'), true);
+  assert.equal(html.includes('Enviar convite'), true);
+  assert.equal(html.includes('id="gestor-empresa"'), false);
   assert.equal(html.includes('Entraram ou fizeram backup em 30 dias'), true);
   assert.equal(html.includes('Alertas'), true);
   assert.equal(html.includes('Os detalhes ficam nos menus'), true);

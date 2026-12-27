@@ -1,0 +1,25 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Instalar zip e Postgres local
+        run: sudo apt-get update && sudo apt-get install -y zip unzip postgresql postgresql-contrib
+      - name: Conferir o Chrome do runner
+        run: google-chrome --version || google-chrome-stable --version
+      - name: Subir Postgres local
+        run: sudo service postgresql start
+      - name: Rodar testes
+        run: npm test

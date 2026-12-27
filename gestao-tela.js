@@ -31,7 +31,7 @@
 
   function vista(estado) {
     const item = estado || {};
-    const base = { entrada: false, expirada: false, temporario: false, painel: false, gerente: false, prestador: false, demonstracao: false, sqlAusente: !!item.sqlAusente, botoes: [] };
+    const base = { entrada: false, expirada: false, temporario: false, painel: false, gerente: false, prestador: false, dono: false, demonstracao: false, sqlAusente: !!item.sqlAusente, botoes: [] };
     if (item.situacao === 'sessao_expirada') return Object.assign({}, base, { expirada: true, botoes: ['sair'] });
     if (item.situacao === 'erro_temporario' && !item.demonstracao) return Object.assign({}, base, { temporario: true, botoes: ['tentar', 'sair'] });
     if (item.sqlAusente && !item.demonstracao) return Object.assign({}, base, { sqlAusente: true, botoes: ['demo', 'sair'] });
@@ -39,6 +39,7 @@
       return Object.assign({}, base, { painel: true, gerente: true, demonstracao: !!item.demonstracao, sqlAusente: false, botoes: ['sair'] });
     }
     if (!item.sessao) return Object.assign({}, base, { entrada: true, botoes: ['google'] });
+    if (item.dono) return Object.assign({}, base, { painel: true, dono: true, botoes: ['sair'] });
     return Object.assign({}, base, { painel: true, prestador: true, botoes: ['sair'] });
   }
 
