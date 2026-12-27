@@ -181,9 +181,9 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
   const pacote = fs.readFileSync(path.join(__dirname, '..', 'copia-conta.bundle.js'), 'utf8');
   assert.equal(html.includes('A cópia online ainda não está ligada'), false);
   assert.equal(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').includes('A cópia online ainda não está ligada'), false);
-  assert.equal(conta.textoNuvem(false), 'A cópia na conta está desligada.');
+  assert.equal(conta.textoNuvem(false), 'O backup da conta está desligado.');
   assert.equal(conta.textoNuvem(false).includes('O uso local não pede login'), false);
-  assert.equal(conta.textoNuvem(true), 'A cópia na conta está ligada. Cada lançamento salvo é enviado para a conta associada.');
+  assert.equal(conta.textoNuvem(true), 'Backup da conta ligado. Cada lançamento salvo também vai para a sua conta.');
   assert.equal(pagina.includes('Restaurar backup neste aparelho'), true);
   assert.equal(pagina.includes('Associar esta conta a estes lançamentos'), false);
   const pintar = pagina.slice(pagina.indexOf('async function pintar'), pagina.indexOf('async function enviar'));
@@ -194,7 +194,7 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
   assert.equal(conta.pedirTroca(() => false), false);
   const troca = [];
   assert.equal(conta.pedirTroca((mensagem) => { troca.push(mensagem); return true; }), true);
-  assert.equal(troca[0].includes('Trocar a conta associada'), true);
+  assert.equal(troca[0].includes('Trocar a conta deste backup'), true);
   assert.equal(troca[0].includes(conta.TEXTO_CONSENTIMENTO), true);
   assert.equal(troca[0].includes('não são apagados'), true);
   const restaurar = pagina.slice(pagina.indexOf("getElementById('btn-copia-confirmar').addEventListener"));
@@ -230,7 +230,7 @@ test('o service worker novo não apaga a base e a produção não mistura o test
   assert.equal(sw.includes('folhazero_conta_base'), false);
   assert.equal(sw.includes('localStorage'), false);
   assert.equal(sw.includes('removeItem'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26b'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26c'"), true);
   assert.equal(sw.includes('folha-zero-v25'), false);
   assert.equal(index.includes('FOLHA_ZERO_MODO_TESTE'), false);
   assert.equal(index.includes('btn-backup-variavel'), false);

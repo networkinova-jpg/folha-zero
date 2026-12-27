@@ -17,11 +17,11 @@
   const INTERVALO_MS = 20000;
   const MAX_SEGUIMENTO = 3;
   const TEXTO_CONSENTIMENTO = 'Autorizo enviar os lançamentos deste aparelho para a conta Google que escolhi. O uso local não depende desse envio.';
-  const MENSAGEM_CONFLITO = 'A revisão que este aparelho conhece não é mais a da nuvem. Nada foi enviado de novo. Os lançamentos continuam neste aparelho.';
-  const MENSAGEM_SEM_BASE = 'Este aparelho ainda não conhece a revisão desta conta. Nada foi enviado. Veja a prévia e confirme a recuperação antes de enviar daqui.';
-  const MENSAGEM_AMBIGUO = 'Salvo neste aparelho. O envio ficou sem resposta. A cópia automática não manda de novo no escuro.';
-  const MENSAGEM_GRANDE = 'A cópia na conta não cabe no limite de 2 MB. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
-  const MENSAGEM_REVISAO = 'A cópia na conta chegou ao limite de revisões. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
+  const MENSAGEM_CONFLITO = 'O backup da conta mudou em outro aparelho. Nada foi enviado de novo. Os lançamentos continuam neste aparelho.';
+  const MENSAGEM_SEM_BASE = 'Este aparelho ainda não está alinhado com o backup da conta. Nada foi enviado. Veja a prévia e confirme a restauração antes de enviar daqui.';
+  const MENSAGEM_AMBIGUO = 'Salvo neste aparelho. O envio ficou sem resposta. O backup automático não manda de novo sem conferir.';
+  const MENSAGEM_GRANDE = 'O backup da conta passou do limite de 2 MB. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
+  const MENSAGEM_REVISAO = 'O backup da conta chegou ao limite de envios. Os lançamentos continuam neste aparelho. Exporte o arquivo.';
 
   function estavel(valor) {
     if (Array.isArray(valor)) return '[' + valor.map(estavel).join(',') + ']';
@@ -410,26 +410,26 @@
 
   function pedirTroca(perguntar) {
     if (typeof perguntar !== 'function') return false;
-    return perguntar('Trocar a conta associada a estes lançamentos?\n\nA conta Google desta sessão passa a receber as cópias novas deste aparelho. A conta anterior deixa de recebê-las. Os lançamentos deste aparelho não são apagados.\n\n' + TEXTO_CONSENTIMENTO) === true;
+    return perguntar('Trocar a conta deste backup?\n\nA conta Google desta sessão passa a receber os backups novos deste aparelho. A conta anterior deixa de recebê-los. Os lançamentos deste aparelho não são apagados.\n\n' + TEXTO_CONSENTIMENTO) === true;
   }
 
   function textoNuvem(associada) {
-    if (associada) return 'A cópia na conta está ligada. Cada lançamento salvo é enviado para a conta associada.';
-    return 'A cópia na conta está desligada.';
+    if (associada) return 'Backup da conta ligado. Cada lançamento salvo também vai para a sua conta.';
+    return 'O backup da conta está desligado.';
   }
 
   function textoEstado(fila) {
     const estado = fila && fila.estado;
-    if (estado === 'pendente') return 'Salvo neste aparelho. Envio da cópia da conta pendente.';
-    if (estado === 'enviando') return 'Salvo neste aparelho. Enviando a cópia da conta.';
-    if (estado === 'enviado') return 'Salvo neste aparelho e enviado com a revisão que este aparelho já conhecia.';
+    if (estado === 'pendente') return 'Salvo neste aparelho. O backup da conta ainda vai sair.';
+    if (estado === 'enviando') return 'Salvo neste aparelho. Enviando o backup da conta.';
+    if (estado === 'enviado') return 'Salvo neste aparelho e no backup da conta.';
     if (estado === 'conflito') return MENSAGEM_CONFLITO;
     if (estado === 'bloqueado') return MENSAGEM_SEM_BASE;
     if (estado === 'ambiguo') return MENSAGEM_AMBIGUO;
     if (estado === 'erro' && fila.motivo === 'carga_grande') return MENSAGEM_GRANDE;
     if (estado === 'erro' && fila.motivo === 'quota_revisao') return MENSAGEM_REVISAO;
     if (estado === 'erro') return 'Salvo neste aparelho. O envio não concluiu. Os lançamentos continuam aqui.';
-    return 'Os lançamentos continuam neste aparelho. A cópia na conta só começa depois que você associar a conta Google.';
+    return 'Os lançamentos continuam neste aparelho. O backup da conta começa depois que você entrar.';
   }
 
   const api = {

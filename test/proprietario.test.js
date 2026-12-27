@@ -104,7 +104,7 @@ test('tela de acesso fica desligada e não guarda senha nem apaga legado', () =>
   w.document.querySelector('[data-view="conta"]').click();
   const card = w.document.getElementById('acesso-card').textContent;
   const aviso = w.document.getElementById('acesso-aviso').textContent;
-  assert.match(aviso, /cartão Backup, mais abaixo/);
+  assert.match(aviso, /cartão Backup/);
   assert.equal(card.includes('O login está desligado'), false);
   assert.equal(card.includes('banco segue vazio'), false);
   assert.equal(w.document.getElementById('acesso-form'), null);

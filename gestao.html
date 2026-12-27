@@ -13,22 +13,23 @@ body.ux .ux-top .brand{flex:1;min-width:200px}
 body.ux .ux-chip{background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}
 body.ux .ux-chip:empty{display:none}
 @media(max-width:720px){body.ux .ux-top .brand{flex-basis:100%}}
-body.ux .ux-top .btn{min-height:40px;background:#fff;color:var(--pri)}
+body.ux .ux-top .btn{min-height:44px;background:#fff;color:var(--pri)}
+body.ux .ux-voltar-txt{color:#fff;font-weight:700;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 body.ux .ux-centro{max-width:460px;margin:24px auto}
-body.ux .ux-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+body.ux .ux-nav{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:12px;-webkit-overflow-scrolling:touch}
 body.ux .ux-nav .btn{width:auto;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;gap:6px}
 body.ux .ux-nav svg{width:18px;height:18px}
 body.ux .ux-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(min-width:900px){body.ux .ux-kpis{grid-template-columns:repeat(4,1fr)}}
 body.ux .ux-kpi{background:#fff;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(15,61,94,.07)}
 body.ux .ux-kpi b{display:block;font-size:32px;line-height:1}
-body.ux .ux-kpi span{display:block;font-weight:800;margin-top:8px}
+body.ux .ux-kpi span{display:block;font-weight:800;margin-top:8px;line-height:1.2}
 body.ux .ux-kpi.ok b{color:var(--ok)} body.ux .ux-kpi.warn b{color:var(--warn)} body.ux .ux-kpi.err b{color:var(--err)} body.ux .ux-kpi.info b{color:var(--pri)}
 body.ux .ux-faixa{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;background:#fff8eb;border:1px solid #f2d08b;border-radius:12px;padding:10px 12px;margin-bottom:12px}
 body.ux .ux-setor{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media(min-width:900px){body.ux .ux-setor{grid-template-columns:repeat(5,1fr)}}
 body.ux .ux-setor button{text-align:left;background:#fff;border:1px solid #e6edf5;border-radius:14px;padding:12px;min-height:88px;font-weight:800;color:var(--pri);font-family:inherit}
-body.ux .ux-arquivar{width:auto;min-height:36px;padding:6px 12px}
+body.ux .ux-arquivar{width:auto;min-height:44px;padding:8px 12px}
 body.ux .ux-etapa{border-left:3px solid var(--pri);padding:4px 0 8px 12px;margin:10px 0}
 body.ux .ux-etapa.ok{border-color:var(--ok)}
 body.ux .ux-etapa.atrasado{border-color:var(--err)}
@@ -45,7 +46,7 @@ body.ux .ux-bar{height:8px;background:#e7eef6;border-radius:99px;overflow:hidden
 body.ux .ux-bar i{display:block;height:100%;background:var(--ok);width:0}
 body.ux .ux-bar.atrasado i{background:var(--err)}
 body.ux .ux-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-body.ux .ux-chips button{border:0;background:#e7eef6;color:var(--pri);border-radius:999px;padding:8px 12px;font-weight:700;min-height:36px;font-family:inherit}
+body.ux .ux-chips button{border:0;background:#e7eef6;color:var(--pri);border-radius:999px;padding:8px 12px;font-weight:700;min-height:44px;font-family:inherit}
 body.ux .ux-chips button.ativo{background:var(--pri);color:#fff}
 body.ux .ux-duas{display:grid;gap:8px}
 @media(min-width:800px){body.ux .ux-duas{grid-template-columns:1fr 1fr}}
@@ -54,16 +55,18 @@ body.ux .ux-priv{background:#f4f6f9}
 </head>
 <body class="ux">
 <header class="topbar ux-top">
-  <div class="brand"><span class="logo">FZ</span><div><strong>Folha Zero · Gestão de Produção</strong><small>Site de teste. Não é o app do dia a dia.</small></div></div>
+  <div class="brand"><span class="logo">FZ</span><div><strong>Folha Zero · Gestão</strong><small>Acompanhe os carros da empresa</small></div></div>
   <span id="chip-modo" class="ux-chip">Ao vivo</span>
   <span id="chip-papel" class="ux-chip"></span>
+  <a class="ux-voltar-txt" href="index.html">Voltar ao app</a>
   <button type="button" class="btn" id="btn-sair-topo">Sair</button>
 </header>
 <main>
   <section id="tela-entrada" class="card ux-centro">
     <h2>Entrada</h2>
-    <p class="hint">Entre com o Google ou com e-mail e senha. O login é opcional para o app do dia a dia. Esta página não lê os lançamentos do celular.</p>
+    <p class="hint">Entre com o Google ou com e-mail e senha. Esta página não lê os valores do celular.</p>
     <p id="st-entrada" class="hint"></p>
+    <p id="st-carregando" class="carregando" hidden>Carregando a Gestão...</p>
     <button type="button" class="btn primary big" id="btn-google">Entrar com Google</button>
     <form id="form-entrar">
       <label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label>
@@ -74,7 +77,7 @@ body.ux .ux-priv{background:#f4f6f9}
     </form>
     <p id="st-login" class="hint"></p>
     <p class="hint">A demonstração fica só neste navegador e não altera o banco.</p>
-    <button type="button" class="btn primary big" id="btn-demo-entrada">Ver demonstração com dados de exemplo</button>
+    <button type="button" class="btn ghost big" id="btn-demo-entrada">Ver demonstração com dados de exemplo</button>
   </section>
   <section id="st-expirada" class="hidden">
     <p class="acesso-aviso">Sua sessão expirou. Entre de novo com sua conta Google.</p>
@@ -117,7 +120,7 @@ body.ux .ux-priv{background:#f4f6f9}
         <div class="ux-kpi ok"><b id="n-hoje">0</b><span>Finalizados hoje</span></div>
       </div>
       <h3>Produção por setor</h3>
-      <p class="hint">Toque num setor para ver os carros, a OS e a linha do tempo.</p>
+      <p class="hint">Toque num setor para ver os carros e o andamento da OS.</p>
       <div id="lista-setores-inicio" class="ux-setor"></div>
       <h3>Gargalo do dia</h3>
       <div id="lista-gargalos"></div>
@@ -148,12 +151,12 @@ body.ux .ux-priv{background:#f4f6f9}
     </section>
     <section id="tela-sla" class="card hidden">
       <h2>SLA</h2>
-      <p class="hint">Sem ajuste manual, o SLA do setor é a média móvel dos últimos 10 carros finalizados. Com menos de 10, usa os que existem. Sem nenhum, o padrão é 8h. Se o gestor salvar horas e minutos, o valor manual prevalece.</p>
+      <p class="hint">O prazo do setor usa a média dos últimos 10 carros finalizados. Sem carros, o padrão é 8 horas. Se você salvar horas e minutos, esse valor passa a valer.</p>
       <div id="lista-sla"></div>
     </section>
     <section id="tela-equipes" class="hidden">
       <h2>Equipes e convites</h2>
-      <p class="hint">O convite fica em rascunho. Nenhum e-mail é enviado. Copie o código e mande você mesmo. O e-mail é o que o prestador usa no app.</p>
+      <p class="hint">Nenhum e-mail é enviado. Copie o código e mande você mesmo. Use o e-mail que o prestador usa no app.</p>
       <article class="ux-item">
         <h3>Criar equipe</h3>
         <form id="form-equipe">
@@ -166,8 +169,8 @@ body.ux .ux-priv{background:#f4f6f9}
         <div id="lista-equipes"></div>
       </article>
       <article class="ux-item">
-        <h3>Vincular prestador</h3>
-        <p class="hint">Informe o e-mail da conta do prestador e a equipe. O consentimento continua explícito. Valor, ajudante, desconto, quinzena e observação pessoal ficam no celular.</p>
+        <h3>Convidar prestador</h3>
+        <p class="hint">Informe o e-mail do prestador e a equipe. Ele precisa aceitar. Valor, ajudante, desconto, quinzena e observação ficam no celular.</p>
         <form id="form-convite">
           <label>E-mail do prestador<input id="conv-email" type="email" autocomplete="off"></label>
           <label>Equipe<select id="conv-equipe"><option value="">Sem equipe</option></select></label>
@@ -183,7 +186,7 @@ body.ux .ux-priv{background:#f4f6f9}
     </section>
     <section id="tela-dono" class="card hidden">
     <h2>Gestão da sua empresa</h2>
-    <p class="hint">Você é o Dono. Pode ver a demonstração agora. Para gerir uma empresa de verdade, cadastre o nome dela. Se a empresa já existir, ela é reaproveitada.</p>
+    <p class="hint">Você é o Dono. Pode ver a demonstração agora. Para gerir uma empresa, cadastre o nome dela. Se ela já existir, o app usa essa empresa.</p>
     <button type="button" class="btn primary big" id="btn-demo-dono">Ver demonstração com dados de exemplo</button>
     <form id="form-dono-empresa">
       <label>Nome da empresa<input id="dono-empresa-nome" autocomplete="off"></label>

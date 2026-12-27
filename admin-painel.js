@@ -252,14 +252,23 @@ function acoesAvulso(supabase, item) {
   acoes.className = 'actions';
   const validade = document.createElement('input');
   validade.type = 'date';
-  acoes.appendChild(validade);
+  const rotulo = document.createElement('label');
+  rotulo.textContent = 'Data da licença';
+  rotulo.appendChild(validade);
+  acoes.appendChild(rotulo);
   acoes.appendChild(botao('Marcar licença', () => {
     if (!validade.value) return avisar('Escolha a data da licença.');
     return agir(supabase, 'painel_licenciar_avulso', { p_user: item.user_id, p_validade: validade.value });
   }));
   acoes.appendChild(botao('Degustação de 20 dias', () => agir(supabase, 'painel_degustar_avulso', { p_user: item.user_id })));
-  acoes.appendChild(botao('Suspender', () => agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'suspenso' })));
-  acoes.appendChild(botao('Revogar', () => agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'revogado' })));
+  acoes.appendChild(botao('Suspender', () => {
+    if (!window.confirm('Suspender esta pessoa?')) return;
+    return agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'suspenso' });
+  }));
+  acoes.appendChild(botao('Revogar', () => {
+    if (!window.confirm('Revogar esta pessoa?')) return;
+    return agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'revogado' });
+  }));
   return acoes;
 }
 
@@ -314,13 +323,22 @@ function desenharEmpresas(supabase) {
     acoes.className = 'actions';
     const validade = document.createElement('input');
     validade.type = 'date';
-    acoes.appendChild(validade);
+    const rotulo = document.createElement('label');
+    rotulo.textContent = 'Data da licença';
+    rotulo.appendChild(validade);
+    acoes.appendChild(rotulo);
     acoes.appendChild(botao('Marcar licença', () => {
       if (!validade.value) return avisar('Escolha a data da licença.');
       return agir(supabase, 'painel_licenciar_empresa', { p_empresa: item.id, p_validade: validade.value });
     }));
-    acoes.appendChild(botao('Suspender', () => agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'suspenso' })));
-    acoes.appendChild(botao('Revogar', () => agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'revogado' })));
+    acoes.appendChild(botao('Suspender', () => {
+      if (!window.confirm('Suspender esta empresa?')) return;
+      return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'suspenso' });
+    }));
+    acoes.appendChild(botao('Revogar', () => {
+      if (!window.confirm('Revogar esta empresa?')) return;
+      return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'revogado' });
+    }));
     bloco.appendChild(acoes);
     caixa.appendChild(bloco);
   });
@@ -442,27 +460,36 @@ function abrirDemoPainel() {
   desenharConviteGestor([{ email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }]);
 }
 
+function mostrarCarga(ligada) {
+  const el = $('st-carregando');
+  if (el) el.hidden = !ligada;
+}
+
 async function iniciar() {
   const aviso = L.erroVisivelNaUrl(window.location.href);
   if (aviso) texto('st-entrada', aviso);
   if ($('btn-demo-painel')) $('btn-demo-painel').addEventListener('click', abrirDemoPainel);
   if (demoPainel()) { abrirDemoPainel(); return; }
+  mostrarCarga(true);
   const supabase = cliente();
   supabaseAtual = supabase;
   if (!supabase) {
-    texto('st-entrada', 'A chave pública de teste não está disponível.');
+    mostrarCarga(false);
+    texto('st-entrada', 'Não foi possível abrir o painel agora.');
     mostrar('entrada');
     return;
   }
   let sess;
   try { sess = await supabase.auth.getSession(); }
-  catch (_) { mostrar('erro_temporario'); return; }
+  catch (_) { mostrarCarga(false); mostrar('erro_temporario'); return; }
   const usuario = sess.data && sess.data.session && sess.data.session.user;
   if (!usuario) {
+    mostrarCarga(false);
     mostrar('entrada');
     return;
   }
   await abrirComoDono(supabase);
+  mostrarCarga(false);
 }
 
 async function abrirComoDono(supabase) {

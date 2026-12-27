@@ -189,7 +189,7 @@ function pintarGerente() {
     setores.appendChild(botaoSetor);
   });
   const carros = limpar('lista-carros');
-  if (!painel.os.length) carros.appendChild(paragrafo('Nenhum carro neste filtro.'));
+  if (!painel.os.length) carros.appendChild(paragrafo(filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? 'Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor.' : 'Nenhum carro agora. Quando um prestador lançar, ele aparece aqui.'));
   painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
   desenharEquipesInicio(geral);
   const pausas = limpar('lista-pausas');
@@ -206,6 +206,7 @@ function pintarGerente() {
   const sla = limpar('lista-sla');
   geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
   const equipes = limpar('lista-equipes');
+  if (!(dados.equipes || []).length) equipes.appendChild(paragrafo('Nenhuma equipe ainda. Crie a primeira no quadro acima.'));
   (dados.equipes || []).forEach((equipe) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-linha';
@@ -214,13 +215,17 @@ function pintarGerente() {
     bloco.appendChild(nome);
     bloco.appendChild(selo(equipe.status === 'ativa' ? 'Ativa' : 'Arquivada'));
     if (equipe.status === 'ativa') {
-      const acao = botao('Arquivar', () => arquivarEquipe(equipe));
+      const acao = botao('Arquivar', () => {
+        if (!window.confirm('Arquivar a equipe ' + (equipe.nome || '') + '?')) return;
+        arquivarEquipe(equipe);
+      });
       acao.classList.add('ux-arquivar');
       bloco.appendChild(acao);
     }
     equipes.appendChild(bloco);
   });
   const convites = limpar('lista-convites');
+  if (!(dados.convites || []).length) convites.appendChild(paragrafo('Nenhum convite ainda. Gere um código e envie ao prestador.'));
   (dados.convites || []).forEach((convite) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-item';
@@ -235,7 +240,10 @@ function pintarGerente() {
       }
     });
     bloco.appendChild(botaoCopia);
-    if (convite.status === 'rascunho') bloco.appendChild(botao('Cancelar', () => cancelarConvite(convite)));
+    if (convite.status === 'rascunho') bloco.appendChild(botao('Cancelar', () => {
+      if (!window.confirm('Cancelar este convite?')) return;
+      cancelarConvite(convite);
+    }));
     convites.appendChild(bloco);
   });
   const vinculos = limpar('lista-vinculos');
@@ -384,9 +392,9 @@ function blocoSla(item) {
   bloco.appendChild(rotulo);
   const media = document.createElement('p');
   media.className = 'hint';
-  const origem = item.manual ? 'manual' : (item.usouMedia ? 'média móvel' : 'padrão 8h');
-  media.textContent = 'SLA em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
-    + (item.mediaRealMin != null ? ' Média móvel: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
+  const origem = item.manual ? 'ajuste manual' : (item.usouMedia ? 'média dos últimos carros' : 'padrão de 8 horas');
+  media.textContent = 'Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
+    + (item.mediaRealMin != null ? ' Média: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
   bloco.appendChild(media);
   const campos = document.createElement('div');
   campos.className = 'ux-par';
@@ -657,23 +665,31 @@ async function entrarDeNovo() {
   if (!r.ok) texto('st-expirada-extra', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 }
 
+function mostrarCarga(ligada) {
+  const el = $('st-carregando');
+  if (el) el.hidden = !ligada;
+}
+
 async function iniciar() {
   const aviso = G.erroVisivelNaUrl(window.location.href);
   if (aviso) texto('st-entrada', aviso);
+  mostrarCarga(true);
   const supabase = cliente();
   supabaseAtual = supabase;
   if (!supabase) {
-    texto('st-entrada', 'A chave pública de teste não está disponível.');
+    mostrarCarga(false);
+    texto('st-entrada', 'Não foi possível abrir a Gestão agora.');
     desenhar();
     return;
   }
   let sess;
   try { sess = await supabase.auth.getSession(); }
-  catch (_) { estado.situacao = 'erro_temporario'; desenhar(); return; }
+  catch (_) { mostrarCarga(false); estado.situacao = 'erro_temporario'; desenhar(); return; }
   const usuario = sess.data && sess.data.session && sess.data.session.user;
-  if (!usuario) { estado.sessao = false; desenhar(); return; }
+  if (!usuario) { mostrarCarga(false); estado.sessao = false; desenhar(); return; }
   estado.sessao = true;
   await conferir();
+  mostrarCarga(false);
 }
 
 document.querySelectorAll('#nav-gerente [data-tela]').forEach((el) => {

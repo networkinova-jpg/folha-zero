@@ -12,7 +12,7 @@ if (caixa && C && L) {
     '<p id="st-copia-conta" class="hint"></p>',
     '<details id="copia-restaurar">',
     '<summary>Restaurar backup neste aparelho</summary>',
-    '<p class="hint">A restauração mostra a prévia e só troca os lançamentos depois da sua confirmação.</p>',
+    '<p class="hint">A restauração mostra quantos lançamentos virão e só troca depois da sua confirmação.</p>',
     '<p id="st-copia-previa" class="hint"></p>',
     '<button type="button" class="btn ghost" id="btn-copia-previa">Ver prévia do backup da conta</button>',
     '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar restauração neste aparelho</button>',
