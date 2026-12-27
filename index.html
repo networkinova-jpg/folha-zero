@@ -11,6 +11,11 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css">
+<style>
+#gestao-card .hint, #licenca-resumo { display: block; }
+#gestao-carros label { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+#aviso-licenca { margin: 8px 12px; }
+</style>
 </head>
 <body>
 <header class="topbar no-print">
@@ -171,7 +176,28 @@
     </div>
     <div class="card" id="acesso-card">
       <h2>Acesso</h2>
+      <p class="hint">O login é opcional. Sem conta, os lançamentos continuam só neste aparelho.</p>
       <div id="acesso-corpo"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="btn-criar-conta">Criar conta</button>
+        <button type="button" class="btn ghost" id="btn-recuperar-senha">Esqueci minha senha</button>
+      </div>
+      <p class="hint" id="licenca-resumo"></p>
+      <div id="aviso-licenca" class="alert warn hidden"></div>
+    </div>
+    <div class="card" id="gestao-card">
+      <h2>Gestão de Produção</h2>
+      <p class="hint">Entre com o e-mail da conta, aceite o convite e marque cada carro. A empresa vê OS, veículo, setor, situação, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observação pessoal ficam no celular.</p>
+      <p class="hint" id="gestao-status"></p>
+      <label>Código do convite<input id="gestao-codigo" autocomplete="off"></label>
+      <div class="actions">
+        <button type="button" class="btn primary" id="btn-gestao-aceitar">Aceitar convite</button>
+        <button type="button" class="btn primary" id="btn-gestao-consentir">Concordo em compartilhar</button>
+        <button type="button" class="btn ghost" id="btn-gestao-aparelho">Continuar neste aparelho</button>
+        <button type="button" class="btn ghost" id="btn-gestao-revogar">Revogar consentimento</button>
+      </div>
+      <div id="gestao-carros"></div>
+      <p class="hint"><a href="gestao.html">Abrir a Gestão</a> · <a href="admin.html">Painel do proprietário</a></p>
     </div>
     <div class="card">
       <h2>Backup</h2>
@@ -197,7 +223,7 @@
     </div>
     <div class="card">
       <h2>Sobre</h2>
-      <p class="hint" id="s-sobre-copia">Folha Zero versão 20. Os lançamentos continuam salvos neste aparelho. A cópia na conta está desligada. Ela não protege o que ainda não foi enviado. Faça backup com frequência.</p>
+      <p class="hint" id="s-sobre-copia">Folha Zero versão 24. Os lançamentos continuam salvos neste aparelho. A cópia na conta está desligada. Ela não protege o que ainda não foi enviado. Faça backup com frequência.</p>
     </div>
   </section>
 
@@ -268,5 +294,6 @@
 <script src="acesso.js"></script>
 <script src="app.js"></script>
 <script type="module" src="copia-conta.bundle.js"></script>
+<script type="module" src="oficial-conta.bundle.js"></script>
 </body>
 </html>

@@ -18,7 +18,9 @@
 
   const PAGINAS_PRODUCAO = [
     'https://networkinova-jpg.github.io/folha-zero/',
-    'https://networkinova-jpg.github.io/folha-zero/index.html'
+    'https://networkinova-jpg.github.io/folha-zero/index.html',
+    'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/',
+    'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/index.html'
   ];
 
   function podeIniciarGoogleProducao(location) {

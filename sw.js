@@ -1,5 +1,5 @@
-const CACHE = 'folha-zero-v23';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './persistencia.js', './acesso.js', './copia-conta.bundle.js', './folha-zero-config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './vendor/jspdf.umd.min.js', './vendor/jsQR.js'];
+const CACHE = 'folha-zero-v24';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './persistencia.js', './acesso.js', './copia-conta.bundle.js', './oficial-conta.bundle.js', './folha-zero-config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './vendor/jspdf.umd.min.js', './vendor/jsQR.js', './admin.html', './admin-painel.bundle.js', './gestao.html', './gestao-producao.bundle.js'];
 self.addEventListener('install', e => {
   // cache: 'reload' evita pegar arquivos velhos do cache HTTP ao instalar a versão nova
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

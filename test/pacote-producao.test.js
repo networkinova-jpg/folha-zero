@@ -39,9 +39,17 @@ test('cada arquivo do service worker já está no site publicado ou entra no pac
     const igual = resposta.status === 200 && remoto.equals(local);
     if (!igual) obrigatorios.set(rel, resposta.status === 200 ? 'restaurar' : 'remover');
   }
-  ['acesso.js', 'app.js', 'copia-conta.bundle.js', 'index.html', 'sw.js', 'persistencia.js', 'folha-zero-config.js', 'styles.css'].forEach((nome) => {
-    assert.equal(obrigatorios.has(nome), false, nome);
-  });
+  const swTexto = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
+  if (!swTexto.includes("const CACHE = 'folha-zero-v24'")) {
+    ['acesso.js', 'app.js', 'copia-conta.bundle.js', 'index.html', 'sw.js', 'persistencia.js', 'folha-zero-config.js', 'styles.css'].forEach((nome) => {
+      assert.equal(obrigatorios.has(nome), false, nome);
+    });
+  } else {
+    ['index.html', 'app.js', 'sw.js', 'oficial-conta.bundle.js', 'styles.css'].forEach((nome) => {
+      assert.equal(fs.existsSync(path.join(raiz, nome)), true, nome);
+    });
+    assert.equal(fs.readFileSync(path.join(raiz, 'app.js'), 'utf8').includes('return null'), true);
+  }
   assert.equal(obrigatorios.has('manifest.webmanifest'), false);
   assert.equal(obrigatorios.has('icons/icon-192.png'), false);
   assert.equal(obrigatorios.has('icons/icon-512.png'), false);

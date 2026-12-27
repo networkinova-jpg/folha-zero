@@ -73,8 +73,8 @@ test('a página do painel fica fora do app publicado', () => {
   assert.equal(pagina.includes('folhazero_v1'), false);
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.equal(index.includes('admin.html'), false);
-  assert.equal(sw.includes('admin.html'), false);
+  assert.equal(index.includes('admin.html'), true);
+  assert.equal(sw.includes('admin.html'), true);
   assert.equal(html.includes('Pessoas ativas'), true);
   assert.equal(html.includes('Entraram ou fizeram backup em 30 dias'), true);
   assert.equal(html.includes('Carros lançados'), true);

@@ -12,6 +12,7 @@ const SIT_MIGRAR = { 'Aguardando equipe': 'Aguardando etapa anterior', 'Pronto, 
 /* v17: motivos de pausa = situações da lista oficial, menos Em processo e Finalizado */
 const MOTIVOS_PAUSA = SITUACOES.filter(s => s !== SIT_INICIAL && s !== SIT_FIN);
 const MOTIVO_FIM = 'Fim de expediente'; // v19: motivo especial (não é situação); não conta no tempo útil do carro
+const MOTIVO_ALMOCO = 'Almoço/café'; // v24: mesma regra do fim de expediente; não conta no tempo útil
 const OUTRO_MAX = 60; // v18: motivo de pausa digitado ("Outro motivo")
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -157,13 +158,16 @@ function pausaInfoHtml(e) { const p = pausaAberta(e); return !p ? '' : ehFimExp(
 function pausasTotalMin(e) { return (e.pausas || []).reduce((s, p) => s + (p.fim ? Math.max(0, dtMin(p.fim) - dtMin(p.inicio)) : 0), 0); }
 /* v18: motivo digitado. Fora da lista oficial conta como "outro" (agrupado pelo texto, sem diferenciar maiúsculas e espaços) */
 function ehFimExp(p) { return !!p && !p.outro && p.motivo === MOTIVO_FIM; }
-function ehOutro(p) { return !!p.outro || (!MOTIVOS_PAUSA.includes(p.motivo) && p.motivo !== MOTIVO_FIM); }
+function ehAlmoco(p) { return !!p && !p.outro && p.motivo === MOTIVO_ALMOCO; }
+function ehForaUtil(p) { return ehFimExp(p) || ehAlmoco(p); }
+function ehOutro(p) { return !!p.outro || (!MOTIVOS_PAUSA.includes(p.motivo) && p.motivo !== MOTIVO_FIM && p.motivo !== MOTIVO_ALMOCO); }
 const normMotivo = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function textoFimExp(t) { return ['fim de expediente', 'fim do expediente', 'fim de turno', 'fim do turno'].includes(normMotivo(t)); }
+function textoAlmoco(t) { const n = normMotivo(t); return n === 'almoco/cafe' || n === 'almoco / cafe'; }
 /* minutos de fim de expediente dentro da janela [a0, b0] (pausa aberta conta até agora) */
 function foraMin(e, a0, b0) {
   const ag = dtMin(agoraDT());
-  return (e.pausas || []).filter(ehFimExp).reduce((s, p) => { const a = Math.max(dtMin(p.inicio), a0), b = Math.min(p.fim ? dtMin(p.fim) : ag, b0); return s + Math.max(0, b - a); }, 0);
+  return (e.pausas || []).filter(ehForaUtil).reduce((s, p) => { const a = Math.max(dtMin(p.inicio), a0), b = Math.min(p.fim ? dtMin(p.fim) : ag, b0); return s + Math.max(0, b - a); }, 0);
 }
 /* v19: tempo útil = término menos início sem o fora do expediente (só com hora início e hora término) */
 function duracaoUtil(e) {
@@ -173,7 +177,7 @@ function duracaoUtil(e) {
   return f > 0 ? { min: Math.max(0, d.min - f), horas: true, util: true, fora: f, bruto: d.min } : d;
 }
 function limpaMotivo(t) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, OUTRO_MAX); }
-function chaveMotivo(p) { return ehFimExp(p) ? MOTIVO_FIM : ehOutro(p) ? 'outro:' + String(p.motivo || '').replace(/\s+/g, ' ').trim().toLowerCase() : p.motivo; }
+function chaveMotivo(p) { return ehFimExp(p) ? MOTIVO_FIM : ehAlmoco(p) ? MOTIVO_ALMOCO : ehOutro(p) ? 'outro:' + String(p.motivo || '').replace(/\s+/g, ' ').trim().toLowerCase() : p.motivo; }
 function motivoChip(m, outro, fimExp) { return fimExp ? `<span class="chip sit sit-fimexp">${esc(m)}</span>` : outro ? `<span class="chip sit sit-outro">${esc(m)}</span>` : sitChip(m); }
 function botaoPausa(e) { return pausaAberta(e) ? '<button type="button" class="btn small act-pausa retomar">▶ Retomar</button>' : '<button type="button" class="btn small act-pausa pausar">⏸ Pausar</button>'; }
 function fmtDiasDec(min) { const n = min / 1440; return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${Math.round(n * 10) === 10 ? 'dia' : 'dias'}`; }
@@ -534,7 +538,7 @@ async function pausar(id) {
   const v = await modal('Pausar carro', `<p><b>OS ${esc(e.os)}</b> · ${esc(e.veiculo)}<br>${esc(e.empresa)} · ${esc(e.setor)}</p><p class="hint">Escolha o motivo da pausa. O tempo parado conta a partir de agora (${agoraHM()}).</p>
     <div id="pz-outro-box" class="pz-outro-box hidden"><label>Digite o motivo<input type="text" id="pz-outro" maxlength="${OUTRO_MAX}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Ex.: Aguardando cliente"></label>
     <p id="pz-outro-aviso" class="pz-aviso hidden">Digite o motivo da pausa.</p><button type="button" id="pz-outro-ok" class="btn primary big">⏸ Pausar</button></div>`,
-    [{ label: '🌙 ' + MOTIVO_FIM, value: MOTIVO_FIM, cls: 'sit-opt sit-fimexp pz-fimexp-opt' }].concat(MOTIVOS_PAUSA.map(m => ({ label: m, value: m, cls: 'sit-opt ' + sitCls(m) }))).concat([
+    [{ label: '🌙 ' + MOTIVO_FIM, value: MOTIVO_FIM, cls: 'sit-opt sit-fimexp pz-fimexp-opt' }, { label: '🍽 ' + MOTIVO_ALMOCO, value: MOTIVO_ALMOCO, cls: 'sit-opt sit-fimexp' }].concat(MOTIVOS_PAUSA.map(m => ({ label: m, value: m, cls: 'sit-opt ' + sitCls(m) }))).concat([
       { label: 'Outro motivo', value: '', cls: 'sit-opt sit-outro pz-outro-opt', action: () => {
         const box = $('#pz-outro-box'), ob = $('#m-actions .pz-outro-opt'); ob.after(box); ob.classList.add('atual');
         box.classList.remove('hidden'); $('#pz-outro').focus(); box.scrollIntoView({ block: 'nearest' }); } },
@@ -553,18 +557,19 @@ async function pausar(id) {
   let pz;
   if (typeof v === 'object') {
     const ofic = MOTIVOS_PAUSA.find(m => m.toLowerCase() === v.outro.toLowerCase()); // digitou um motivo da lista: usa o da lista
-    pz = textoFimExp(v.outro) ? { motivo: MOTIVO_FIM, inicio: agoraDT(), fim: null } // "fim de expediente" ou "fim de turno" digitado: motivo especial
+    pz = textoFimExp(v.outro) ? { motivo: MOTIVO_FIM, inicio: agoraDT(), fim: null }
+      : textoAlmoco(v.outro) ? { motivo: MOTIVO_ALMOCO, inicio: agoraDT(), fim: null }
       : ofic ? { motivo: ofic, inicio: agoraDT(), fim: null } : { motivo: v.outro, outro: true, inicio: agoraDT(), fim: null };
   } else pz = { motivo: v, inicio: agoraDT(), fim: null };
-  e.pausas.push(pz); if (!pz.outro && !ehFimExp(pz)) e.situacao = pz.motivo; // fim de expediente não é situação // motivo digitado não vira situação (fica a situação da lista que já estava)
+  e.pausas.push(pz); if (!pz.outro && !ehForaUtil(pz)) e.situacao = pz.motivo; // fim de expediente e almoço não são situação
   e.updatedAt = Date.now();
-  save(); render(); toast(ehFimExp(pz) ? 'Fim de expediente: o tempo do carro para até Retomar' : 'Pausado: ' + pz.motivo);
+  save(); render(); toast(ehAlmoco(pz) ? 'Almoço/café: o tempo do carro para até Retomar' : ehFimExp(pz) ? 'Fim de expediente: o tempo do carro para até Retomar' : 'Pausado: ' + pz.motivo);
 }
 function retomar(id, sitFinal) {
   const e = DB.entries.find(x => x.id === id); if (!e) return;
   const p = pausaAberta(e); if (!p) return;
   const ag = agoraDT(); p.fim = ag < p.inicio ? p.inicio : ag;
-  if (sitFinal || !(p.outro || ehFimExp(p)) || !SITUACOES.includes(e.situacao)) e.situacao = sitFinal || SIT_INICIAL; // motivo digitado: mantém a situação que já estava
+  if (sitFinal || !(p.outro || ehForaUtil(p)) || !SITUACOES.includes(e.situacao)) e.situacao = sitFinal || SIT_INICIAL; // motivo digitado: mantém a situação que já estava
   e.updatedAt = Date.now();
   save(); render(); toast(`Produção retomada (pausa de ${fmtHM(dtMin(p.fim) - dtMin(p.inicio))})`);
 }
@@ -598,7 +603,7 @@ function renderPausasEditor() {
   const box = $('#f-pausas');
   box.innerHTML = EDIT_PAUSAS.length ? EDIT_PAUSAS.map((p, i) => `<div class="pz-row" data-i="${i}">
       <div class="pz-head"><b>Pausa ${i + 1}</b><button type="button" class="btn ghost small pz-del" style="color:var(--err)">Excluir pausa</button></div>
-      <label>Motivo<select class="pz-motivo"><option value="${MOTIVO_FIM}" ${ehFimExp(p) ? 'selected' : ''}>🌙 ${MOTIVO_FIM}</option>${MOTIVOS_PAUSA.map(m => `<option value="${esc(m)}" ${!ehOutro(p) && m === p.motivo ? 'selected' : ''}>${esc(m)}</option>`).join('')}<option value="__outro__" ${ehOutro(p) ? 'selected' : ''}>Outro motivo</option></select></label>
+      <label>Motivo<select class="pz-motivo"><option value="${MOTIVO_FIM}" ${ehFimExp(p) ? 'selected' : ''}>🌙 ${MOTIVO_FIM}</option><option value="${MOTIVO_ALMOCO}" ${ehAlmoco(p) ? 'selected' : ''}>🍽 ${MOTIVO_ALMOCO}</option>${MOTIVOS_PAUSA.map(m => `<option value="${esc(m)}" ${!ehOutro(p) && m === p.motivo ? 'selected' : ''}>${esc(m)}</option>`).join('')}<option value="__outro__" ${ehOutro(p) ? 'selected' : ''}>Outro motivo</option></select></label>
       <label class="pz-outro-lbl${ehOutro(p) ? '' : ' hidden'}">Motivo digitado<input type="text" class="pz-outro-txt" maxlength="${OUTRO_MAX}" autocomplete="off" autocorrect="off" spellcheck="false" value="${ehOutro(p) ? esc(p.motivo || '') : ''}"></label>
       <div class="row2"><label>Início<input type="datetime-local" class="pz-ini" autocomplete="off" value="${esc(p.inicio || '')}"></label><label>Fim<input type="datetime-local" class="pz-fim" autocomplete="off" value="${esc(p.fim || '')}"></label></div>
     </div>`).join('') : '<p class="hint">Nenhuma pausa registrada.</p>';
@@ -701,7 +706,7 @@ form.onsubmit = async ev => {
   if (id) {
     const e = DB.entries.find(x => x.id === id);
     const tinhaPausa = !!pausaAberta(e);
-    Object.assign(e, d, { updatedAt: Date.now() }); e.pausas = EDIT_PAUSAS.map(p => { const q = Object.assign({}, p); if (q.outro) { q.motivo = limpaMotivo(q.motivo); const of = textoFimExp(q.motivo) ? MOTIVO_FIM : MOTIVOS_PAUSA.find(m => m.toLowerCase() === q.motivo.toLowerCase()); if (of) { q.motivo = of; delete q.outro; } } return q; }); normEntry(e);
+    Object.assign(e, d, { updatedAt: Date.now() }); e.pausas = EDIT_PAUSAS.map(p => { const q = Object.assign({}, p); if (q.outro) { q.motivo = limpaMotivo(q.motivo); const of = textoFimExp(q.motivo) ? MOTIVO_FIM : textoAlmoco(q.motivo) ? MOTIVO_ALMOCO : MOTIVOS_PAUSA.find(m => m.toLowerCase() === q.motivo.toLowerCase()); if (of) { q.motivo = of; delete q.outro; } } return q; }); normEntry(e);
     if (tinhaPausa && !pausaAberta(e) && !e.dataTermino && MOTIVOS_PAUSA.includes(e.situacao)) e.situacao = SIT_INICIAL;
     save(); resetForm(); toast('Alterações salvas'); show('lista');
   } else {
@@ -1024,7 +1029,7 @@ function renderAjustes() {
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');
-  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 20. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
+  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 24. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
   renderAcesso();
   fillSelect($('#s-setor-op'), SETORES); $('#s-setor-op').value = DB.settings.setorOperador || 'Tapeçaria';
   $('#s-valores').innerHTML = EMPRESAS.map(e => `<div class="valrow"><span>${esc(e)}</span><input type="text" inputmode="decimal" autocomplete="off" data-emp="${esc(e)}" value="${valorInput(DB.settings.valorPadrao[e])}" placeholder="sem padrão"></div>`).join('');
@@ -1050,7 +1055,7 @@ $('#acesso-card').addEventListener('submit', ev => {
   const senha = $('#acesso-senha');
   if (senha) senha.value = '';
   const msg = $('#acesso-msg');
-  if (msg) msg.textContent = 'O login não foi enviado. A senha não fica salva neste aparelho e o projeto ainda não está ligado.';
+  if (msg && !window.FolhaOficialConta) msg.textContent = 'O login não foi enviado. A senha não fica salva neste aparelho e o projeto ainda não está ligado.';
 });
 $('#btn-salvar-aliq').onclick = () => {
   const al = {}; let erro = false;
@@ -1199,7 +1204,7 @@ function consolidadoPausas(fin) {
       if (!p.fim) return;
       let a = dtMin(p.inicio), b = dtMin(p.fim);
       if (temHora) { a = Math.max(a, a0); b = Math.min(b, b0); }
-      const m = Math.max(0, b - a); if (ehFimExp(p)) { foraMin += m; foraQtd++; } else { pausaMin += m; qtd++; }
+      const m = Math.max(0, b - a); if (ehForaUtil(p)) { foraMin += m; foraQtd++; } else { pausaMin += m; qtd++; }
       const k = chaveMotivo(p); const pm = porMotivo[k] = porMotivo[k] || { min: 0, qtd: 0 }; pm.min += m; pm.qtd++;
     });
     const totalMin = temHora ? (x.d.bruto != null ? x.d.bruto : x.d.min) : null; // término menos início (bruto)
@@ -1208,9 +1213,9 @@ function consolidadoPausas(fin) {
   /* v18: motivos digitados aparecem com o texto da primeira vez (pela data da pausa), depois dos motivos da lista */
   const rotulo = {}; carros.flatMap(c => (c.e.pausas || []).filter(p => p.fim)).sort((a, b) => a.inicio.localeCompare(b.inicio))
     .forEach(p => { const k = chaveMotivo(p); if (!(k in rotulo)) rotulo[k] = ehOutro(p) ? String(p.motivo).replace(/\s+/g, ' ').trim() : p.motivo; });
-  carros.forEach(c => Object.keys(c.porMotivo).forEach(k => { c.porMotivo[k].motivo = rotulo[k] || k; c.porMotivo[k].outro = k.startsWith('outro:'); c.porMotivo[k].fimExp = k === MOTIVO_FIM; }));
-  const ordem = MOTIVOS_PAUSA.slice(); Object.keys(rotulo).forEach(k => { if (!ordem.includes(k) && k !== MOTIVO_FIM) ordem.push(k); }); ordem.push(MOTIVO_FIM); // fim de expediente por último
-  const motivos = ordem.map(k => ({ motivo: rotulo[k] || k, outro: k.startsWith('outro:'), fimExp: k === MOTIVO_FIM, min: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].min : 0), 0), qtd: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].qtd : 0), 0) })).filter(m => m.qtd);
+  carros.forEach(c => Object.keys(c.porMotivo).forEach(k => { c.porMotivo[k].motivo = rotulo[k] || k; c.porMotivo[k].outro = k.startsWith('outro:'); c.porMotivo[k].fimExp = k === MOTIVO_FIM || k === MOTIVO_ALMOCO; }));
+  const ordem = MOTIVOS_PAUSA.slice(); Object.keys(rotulo).forEach(k => { if (!ordem.includes(k) && k !== MOTIVO_FIM && k !== MOTIVO_ALMOCO) ordem.push(k); }); ordem.push(MOTIVO_ALMOCO); ordem.push(MOTIVO_FIM); // almoço e fim de expediente por último
+  const motivos = ordem.map(k => ({ motivo: rotulo[k] || k, outro: k.startsWith('outro:'), fimExp: k === MOTIVO_FIM || k === MOTIVO_ALMOCO, min: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].min : 0), 0), qtd: carros.reduce((s, c) => s + (c.porMotivo[k] ? c.porMotivo[k].qtd : 0), 0) })).filter(m => m.qtd);
   const com = carros.filter(c => c.temHora);
   return { carros, motivos, prodMin: com.reduce((s, c) => s + c.prodMin, 0), totalMin: com.reduce((s, c) => s + c.totalMin, 0),
     pausaMin: carros.reduce((s, c) => s + c.pausaMin, 0), qtd: carros.reduce((s, c) => s + c.qtd, 0), foraMin: carros.reduce((s, c) => s + c.foraMin, 0), foraQtd: carros.reduce((s, c) => s + c.foraQtd, 0), comHora: com.length, semHora: carros.length - com.length };

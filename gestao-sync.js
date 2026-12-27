@@ -1,0 +1,97 @@
+/* Fila da Gestão no app oficial. Lê o lançamento e não grava em folhazero_v1. */
+(function (root) {
+  const CHAVE_FILA = 'folhazero_gestao_fila';
+  const CHAVE_ESCOLHA = 'folhazero_gestao_escolhas';
+  const CHAVE_APARELHO = 'folhazero_gestao_dispositivo';
+  const PROIBIDOS = ['valor', 'ajudante', 'desconto', 'quinzena', 'obs', 'observacao', 'aliquota', 'documento', 'empresa'];
+
+  function fichaEnvio(entry) {
+    const e = entry && typeof entry === 'object' ? entry : {};
+    const pausas = Array.isArray(e.pausas) ? e.pausas.map((p) => ({
+      motivo: String(p && p.motivo || ''),
+      outro: !!(p && p.outro),
+      inicio: p && p.inicio ? String(p.inicio) : '',
+      fim: p && p.fim ? String(p.fim) : null
+    })) : [];
+    return {
+      origem: String(e.id || ''),
+      os: String(e.os || ''),
+      veiculo: String(e.veiculo || ''),
+      setor: String(e.setor || ''),
+      situacao: String(e.situacao || ''),
+      dataInicio: e.dataInicio || '',
+      horaInicio: e.horaInicio || null,
+      dataTermino: e.dataTermino || null,
+      horaTermino: e.horaTermino || null,
+      pausas: pausas
+    };
+  }
+
+  function textoProibido(ficha, entry) {
+    const bruto = JSON.stringify(ficha);
+    return PROIBIDOS.some((chave) => entry && entry[chave] != null && entry[chave] !== '' && bruto.includes(String(entry[chave])) && chave !== 'empresa');
+  }
+
+  function lerJson(storage, chave, vazio) {
+    try {
+      const bruto = storage.getItem(chave);
+      if (!bruto) return vazio;
+      const json = JSON.parse(bruto);
+      return json == null ? vazio : json;
+    } catch (_) {
+      return vazio;
+    }
+  }
+
+  function escolhas(storage) {
+    const json = lerJson(storage, CHAVE_ESCOLHA, {});
+    return json && typeof json === 'object' && !Array.isArray(json) ? json : {};
+  }
+
+  function marcar(storage, id, ligado) {
+    const mapa = escolhas(storage);
+    if (ligado) mapa[id] = true;
+    else delete mapa[id];
+    storage.setItem(CHAVE_ESCOLHA, JSON.stringify(mapa));
+    return mapa;
+  }
+
+  function fila(storage) {
+    const json = lerJson(storage, CHAVE_FILA, []);
+    return Array.isArray(json) ? json.filter((id) => typeof id === 'string' && id) : [];
+  }
+
+  function enfileirar(storage, ids) {
+    const atual = fila(storage);
+    (ids || []).forEach((id) => { if (id && atual.indexOf(id) < 0) atual.push(id); });
+    storage.setItem(CHAVE_FILA, JSON.stringify(atual));
+    return atual;
+  }
+
+  function tirarDaFila(storage, id) {
+    const atual = fila(storage).filter((item) => item !== id);
+    storage.setItem(CHAVE_FILA, JSON.stringify(atual));
+    return atual;
+  }
+
+  function aparelho(storage) {
+    let id = storage.getItem(CHAVE_APARELHO) || '';
+    if (id.length < 8) {
+      id = 'aparelho-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      storage.setItem(CHAVE_APARELHO, id);
+    }
+    return id;
+  }
+
+  function idsCompartilhados(storage, entries) {
+    const mapa = escolhas(storage);
+    return (entries || []).filter((e) => e && e.id && mapa[e.id]).map((e) => e.id);
+  }
+
+  const api = {
+    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, PROIBIDOS,
+    fichaEnvio, textoProibido, escolhas, marcar, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
+  };
+  root.FolhaGestaoSync = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

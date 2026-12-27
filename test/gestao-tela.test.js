@@ -92,8 +92,8 @@ test('a página da gestão fica fora do app publicado e não desenha valor', () 
   assert.equal(pagina.includes("scope: 'local'"), true);
   const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  assert.equal(index.includes('gestao.html'), false);
-  assert.equal(sw.includes('gestao.html'), false);
+  assert.equal(index.includes('gestao.html'), true);
+  assert.equal(sw.includes('gestao.html'), true);
   assert.equal(html.includes('\u2014'), false);
   assert.equal(pagina.includes('\u2014'), false);
 });
