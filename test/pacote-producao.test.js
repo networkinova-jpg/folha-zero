@@ -8,6 +8,17 @@ const { execFileSync } = require('child_process');
 const raiz = path.join(__dirname, '..');
 const SITE = 'https://networkinova-jpg.github.io/folha-zero/';
 
+function pastaArtefatos() {
+  const preferida = '/opt/cursor/artifacts';
+  try {
+    fs.mkdirSync(preferida, { recursive: true });
+    fs.accessSync(preferida, fs.constants.W_OK);
+    return preferida;
+  } catch (_) {
+    return fs.mkdtempSync(path.join(os.tmpdir(), 'folha-artefatos-'));
+  }
+}
+
 function assetsDoWorker() {
   const sw = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
   const bloco = sw.match(/const ASSETS = \[([\s\S]*?)\];/);
@@ -63,13 +74,14 @@ test('cada arquivo do service worker já está no site publicado ou entra no pac
     fs.copyFileSync(path.join(raiz, rel), destino);
   }
   if (obrigatorios.size === 0) return;
-  const zip = '/opt/cursor/artifacts/folha-zero-integracao.zip';
+  const pasta = pastaArtefatos();
+  const zip = path.join(pasta, 'folha-zero-integracao.zip');
   fs.mkdirSync(path.dirname(zip), { recursive: true });
   fs.rmSync(zip, { force: true });
   execFileSync('zip', ['-X', '-r', zip, '.'], { cwd: dir });
   const nomes = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n').filter((nome) => nome && !nome.endsWith('/')).sort();
   assert.deepEqual(nomes, [...obrigatorios.keys()].sort());
-  fs.writeFileSync('/opt/cursor/artifacts/folha-zero-integracao-arquivos.json', JSON.stringify({
+  fs.writeFileSync(path.join(pasta, 'folha-zero-integracao-arquivos.json'), JSON.stringify({
     site: SITE,
     arquivos: [...obrigatorios.keys()].sort(),
     rollback: Object.fromEntries(obrigatorios)
