@@ -13,7 +13,15 @@
 <link rel="stylesheet" href="styles.css">
 <style>
 #gestao-card .hint, #licenca-resumo { display: block; }
+.tabbar{overflow-x:auto}
+.tabbar button{min-width:64px;font-size:11px}
+#conta-papeis .btn{display:inline-flex;margin:6px 6px 0 0}
+#conta-papeis .btn[hidden], #gestao-card.hidden, #gestao-mais.hidden, #btn-gestao-aceitar.hidden, #btn-gestao-aparelho.hidden, #btn-gestao-revogar.hidden { display: none; }
 #gestao-carros label { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+#gestao-mais { margin-top: 12px; }
+#gestao-mais summary { cursor: pointer; font-weight: 700; }
+#gestao-funil .btn { margin-top: 8px; }
+#view-conta .card { scroll-margin-top: 72px; }
 #aviso-licenca { margin: 8px 12px; }
 </style>
 </head>
@@ -162,42 +170,11 @@
       <button type="button" class="btn primary" id="btn-salvar-valores">Salvar valores padrão</button>
     </div>
     <div class="card">
-      <h2>Imposto sobre nota fiscal</h2>
-      <p class="hint">Digite a alíquota de imposto (%) que cada empresa desconta. O app calcula o imposto sobre o bruto da quinzena e mostra no Desconto. Deixe vazio se não tem imposto.</p>
-      <div id="s-aliquotas"></div>
-      <button type="button" class="btn primary" id="btn-salvar-aliq">Salvar alíquotas</button>
-    </div>
-    <div class="card">
       <h2>Operador</h2>
       <label>Nome que sai na folha<input type="text" id="s-operador" autocomplete="off" spellcheck="false"></label>
       <label>Seu setor (aparece no topo do app)<select id="s-setor-op"></select></label>
       <button type="button" class="btn primary" id="btn-salvar-op">Salvar operador</button>
       <p class="hint hidden" id="s-contador-hint">Para contar quantas pessoas usam o app, ele envia só seu nome, seu setor e as datas de uso. Lançamentos, OS, veículos e valores nunca saem deste aparelho.</p>
-    </div>
-    <div class="card" id="acesso-card">
-      <h2>Acesso</h2>
-      <p class="hint">O login é opcional. Sem conta, os lançamentos continuam só neste aparelho.</p>
-      <div id="acesso-corpo"></div>
-      <div class="actions">
-        <button type="button" class="btn ghost" id="btn-criar-conta">Criar conta</button>
-        <button type="button" class="btn ghost" id="btn-recuperar-senha">Esqueci minha senha</button>
-      </div>
-      <p class="hint" id="licenca-resumo"></p>
-      <div id="aviso-licenca" class="alert warn hidden"></div>
-    </div>
-    <div class="card" id="gestao-card">
-      <h2>Gestão de Produção</h2>
-      <p class="hint">Entre com o e-mail da conta, aceite o convite e marque cada carro. A empresa vê OS, veículo, setor, situação, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observação pessoal ficam no celular.</p>
-      <p class="hint" id="gestao-status"></p>
-      <label>Código do convite<input id="gestao-codigo" autocomplete="off"></label>
-      <div class="actions">
-        <button type="button" class="btn primary" id="btn-gestao-aceitar">Aceitar convite</button>
-        <button type="button" class="btn primary" id="btn-gestao-consentir">Concordo em compartilhar</button>
-        <button type="button" class="btn ghost" id="btn-gestao-aparelho">Continuar neste aparelho</button>
-        <button type="button" class="btn ghost" id="btn-gestao-revogar">Revogar consentimento</button>
-      </div>
-      <div id="gestao-carros"></div>
-      <p class="hint"><a href="gestao.html">Abrir a Gestão</a> · <a href="admin.html">Painel do proprietário</a></p>
     </div>
     <div class="card">
       <h2>Backup</h2>
@@ -210,8 +187,6 @@
         <input type="file" id="file-import" accept="application/json,.json" class="hidden">
       </div>
       <p class="hint">No celular, "Exportar backup" abre o compartilhamento: escolha o app do OneDrive. Salve em OneDrive &gt; Documentos &gt; Folha Zero. O arquivo tem sempre o mesmo nome (folha-zero-backup.json) e substitui o anterior.</p>
-      <p class="hint" id="s-nuvem-info">A cópia na conta está desligada.</p>
-      <div id="copia-conta"></div>
     </div>
     <div class="card">
       <h2>Dados do aplicativo</h2>
@@ -223,7 +198,55 @@
     </div>
     <div class="card">
       <h2>Sobre</h2>
-      <p class="hint" id="s-sobre-copia">Folha Zero versão 24. Os lançamentos continuam salvos neste aparelho. A cópia na conta está desligada. Ela não protege o que ainda não foi enviado. Faça backup com frequência.</p>
+      <p class="hint" id="s-sobre-copia">Folha Zero versão 25. Os lançamentos continuam salvos neste aparelho. A cópia na conta está desligada. Ela não protege o que ainda não foi enviado. Faça backup com frequência.</p>
+    </div>
+  </section>
+
+  <section id="view-conta" class="view">
+    <div class="card" id="acesso-card">
+      <h2>Conta e acesso</h2>
+      <p class="hint">O login é opcional. Sem conta, os lançamentos continuam só neste aparelho.</p>
+      <div id="acesso-corpo"></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="btn-criar-conta">Criar conta</button>
+        <button type="button" class="btn ghost" id="btn-recuperar-senha">Esqueci minha senha</button>
+        <button type="button" class="btn ghost" id="btn-sair-conta">Sair</button>
+      </div>
+      <p class="hint" id="licenca-resumo"></p>
+      <div id="aviso-licenca" class="alert warn hidden"></div>
+      <div id="conta-papeis" class="hidden">
+        <p class="hint" id="conta-papel-texto"></p>
+        <a class="btn primary" id="link-gestao" href="gestao.html" hidden>Abrir a Gestão</a>
+        <a class="btn primary" id="link-admin" href="admin.html" hidden>Painel do Proprietário</a>
+      </div>
+    </div>
+    <div class="card" id="gestao-card">
+      <h2>Participar de uma equipe</h2>
+      <div id="gestao-funil"></div>
+      <p class="hint" id="gestao-status"></p>
+      <details id="gestao-mais" class="hidden">
+        <summary>Mais opções</summary>
+        <label>Código do convite<input id="gestao-codigo" autocomplete="off"></label>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="btn-gestao-aceitar">Usar este código</button>
+          <button type="button" class="btn ghost" id="btn-gestao-aparelho">Continuar neste aparelho</button>
+          <button type="button" class="btn ghost" id="btn-gestao-revogar">Revogar consentimento</button>
+        </div>
+        <p class="hint">Depois de aceitar, os carros entram no compartilhamento. Desmarque um carro se a empresa não deve vê-lo.</p>
+        <div id="gestao-carros"></div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Impostos</h2>
+      <p class="hint">Uma alíquota só, porque o imposto incide sobre o CNPJ do prestador e vale para todas as empresas. O app calcula o imposto sobre o bruto da quinzena. Deixe vazio se não tem imposto.</p>
+      <label>Alíquota (%)<input type="text" id="s-aliquota-unica" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+      <button type="button" class="btn primary" id="btn-salvar-aliq">Salvar alíquota</button>
+      <p class="hint" id="s-aliquota-historico"></p>
+    </div>
+    <div class="card">
+      <h2>Backup na conta</h2>
+      <p class="hint" id="s-nuvem-info">A cópia na conta está desligada.</p>
+      <div id="copia-conta"></div>
     </div>
   </section>
 
@@ -266,6 +289,7 @@
   <button data-view="lista"><span class="ic">☰</span>Lista</button>
   <button data-view="folha"><span class="ic">⎙</span>Folha</button>
   <button data-view="ajustes"><span class="ic">▤</span>Empresas</button>
+  <button data-view="conta"><span class="ic">☺</span>Conta</button>
   <button data-view="relatorios"><span class="ic">▥</span>Relatórios</button>
 </nav>
 

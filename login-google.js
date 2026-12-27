@@ -16,6 +16,37 @@
     return u.origin + u.pathname;
   }
 
+  function retornoEstavel(location) {
+    const u = new URL(location.href);
+    if (u.hostname === 'networkinova-jpg.github.io' && u.pathname.indexOf('/folha-zero') === 0) {
+      return 'https://networkinova-jpg.github.io/folha-zero/';
+    }
+    if (u.hostname === 'wild-voice-4f08.folha-zero-networkinova.workers.dev') {
+      return 'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/';
+    }
+    return u.origin + '/';
+  }
+
+  function guardarVolta(location) {
+    try {
+      const u = new URL(location.href);
+      sessionStorage.setItem('folhazero_volta', u.pathname);
+    } catch (_) {}
+  }
+
+  function destinoDaVolta(location) {
+    try {
+      const salvo = sessionStorage.getItem('folhazero_volta') || '';
+      sessionStorage.removeItem('folhazero_volta');
+      if (!salvo || salvo.indexOf('://') >= 0 || salvo.charAt(0) !== '/') return '';
+      const atual = new URL(location.href).pathname;
+      if (salvo === atual) return '';
+      return salvo;
+    } catch (_) {
+      return '';
+    }
+  }
+
   const PAGINAS_PRODUCAO = [
     'https://networkinova-jpg.github.io/folha-zero/',
     'https://networkinova-jpg.github.io/folha-zero/index.html',
@@ -28,17 +59,25 @@
     let redirectTo;
     try { redirectTo = retornoDaPagina(location); }
     catch (_) { return { ok: false, motivo: 'pagina_invalida' }; }
-    if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: 'origem_nao_autorizada' };
-    return { ok: true, redirectTo };
+    const estavel = retornoEstavel(location);
+    let caminho = '';
+    try { caminho = new URL(location.href).pathname; }
+    catch (_) { return { ok: false, motivo: 'pagina_invalida' }; }
+    const host = new URL(location.href).hostname;
+    const pages = host === 'networkinova-jpg.github.io' && (caminho === '/folha-zero' || caminho === '/folha-zero/' || caminho.indexOf('/folha-zero/') === 0);
+    const worker = host === 'wild-voice-4f08.folha-zero-networkinova.workers.dev' && (caminho === '/' || caminho === '/index.html' || caminho === '/admin' || caminho === '/gestao' || caminho === '/admin.html' || caminho === '/gestao.html');
+    if (!pages && !worker) return { ok: false, motivo: 'origem_nao_autorizada' };
+    return { ok: true, redirectTo: estavel };
   }
 
   function podeIniciarGoogle(location) {
     if (!location || !location.href) return { ok: false, motivo: 'sem_pagina' };
-    if (origemProducao(location.origin)) return { ok: false, motivo: 'origem_producao' };
     let redirectTo;
-    try { redirectTo = retornoDaPagina(location); }
+    try { redirectTo = retornoEstavel(location); }
     catch (_) { return { ok: false, motivo: 'pagina_invalida' }; }
-    if (origemProducao(redirectTo)) return { ok: false, motivo: 'origem_producao' };
+    if (origemProducao(location.origin) && new URL(location.href).pathname.indexOf('/folha-zero') !== 0) {
+      return { ok: false, motivo: 'origem_producao' };
+    }
     return { ok: true, redirectTo };
   }
 
@@ -89,6 +128,7 @@
   async function iniciarGoogleProducao(cliente, location, navegar) {
     const permitido = podeIniciarGoogleProducao(location);
     if (!permitido.ok) return permitido;
+    guardarVolta(location);
     const { data, error } = await cliente.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } }
@@ -104,6 +144,7 @@
   async function iniciarGoogle(cliente, location, navegar) {
     const permitido = podeIniciarGoogle(location);
     if (!permitido.ok) return permitido;
+    guardarVolta(location);
     const { data, error } = await cliente.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -126,6 +167,9 @@
     podeIniciarGoogleProducao,
     podeIniciarGoogle,
     retornoDaPagina,
+    retornoEstavel,
+    guardarVolta,
+    destinoDaVolta,
     erroVisivelNaUrl,
     limparUrl,
     mensagemDeSessao,

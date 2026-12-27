@@ -44,6 +44,35 @@ var require_login_google = __commonJS({
         const u = new URL(location2.href);
         return u.origin + u.pathname;
       }
+      function retornoEstavel(location2) {
+        const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+        }
+        return u.origin + "/";
+      }
+      function guardarVolta(location2) {
+        try {
+          const u = new URL(location2.href);
+          sessionStorage.setItem("folhazero_volta", u.pathname);
+        } catch (_) {
+        }
+      }
+      function destinoDaVolta(location2) {
+        try {
+          const salvo = sessionStorage.getItem("folhazero_volta") || "";
+          sessionStorage.removeItem("folhazero_volta");
+          if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
+          const atual = new URL(location2.href).pathname;
+          if (salvo === atual) return "";
+          return salvo;
+        } catch (_) {
+          return "";
+        }
+      }
       const PAGINAS_PRODUCAO = [
         "https://networkinova-jpg.github.io/folha-zero/",
         "https://networkinova-jpg.github.io/folha-zero/index.html",
@@ -58,19 +87,30 @@ var require_login_google = __commonJS({
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: "origem_nao_autorizada" };
-        return { ok: true, redirectTo };
-      }
-      function podeIniciarGoogle(location2) {
-        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
-        if (origemProducao(location2.origin)) return { ok: false, motivo: "origem_producao" };
-        let redirectTo;
+        const estavel = retornoEstavel(location2);
+        let caminho = "";
         try {
-          redirectTo = retornoDaPagina(location2);
+          caminho = new URL(location2.href).pathname;
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (origemProducao(redirectTo)) return { ok: false, motivo: "origem_producao" };
+        const host = new URL(location2.href).hostname;
+        const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
+        const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
+        if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+        return { ok: true, redirectTo: estavel };
+      }
+      function podeIniciarGoogle(location2) {
+        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
+        let redirectTo;
+        try {
+          redirectTo = retornoEstavel(location2);
+        } catch (_) {
+          return { ok: false, motivo: "pagina_invalida" };
+        }
+        if (origemProducao(location2.origin) && new URL(location2.href).pathname.indexOf("/folha-zero") !== 0) {
+          return { ok: false, motivo: "origem_producao" };
+        }
         return { ok: true, redirectTo };
       }
       function mensagemDeErro(codigo) {
@@ -115,6 +155,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogleProducao(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogleProducao(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
@@ -129,6 +170,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogle(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogle(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: {
@@ -150,6 +192,9 @@ var require_login_google = __commonJS({
         podeIniciarGoogleProducao,
         podeIniciarGoogle,
         retornoDaPagina,
+        retornoEstavel,
+        guardarVolta,
+        destinoDaVolta,
         erroVisivelNaUrl,
         limparUrl,
         mensagemDeSessao,
@@ -210,6 +255,15 @@ var require_acesso_senha = __commonJS({
       }
       function retornoDaPagina(location2) {
         const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          const caminho = u.pathname;
+          if (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html") {
+            return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+          }
+        }
         return u.origin + u.pathname;
       }
       function resposta(motivo, ok) {
@@ -434,6 +488,7 @@ var require_gestao_sync = __commonJS({
       const CHAVE_FILA = "folhazero_gestao_fila";
       const CHAVE_ESCOLHA = "folhazero_gestao_escolhas";
       const CHAVE_APARELHO = "folhazero_gestao_dispositivo";
+      const CHAVE_PADRAO = "folhazero_gestao_padrao";
       const PROIBIDOS = ["valor", "ajudante", "desconto", "quinzena", "obs", "observacao", "aliquota", "documento", "empresa"];
       function fichaEnvio(entry) {
         const e = entry && typeof entry === "object" ? entry : {};
@@ -477,7 +532,22 @@ var require_gestao_sync = __commonJS({
       function marcar(storage, id, ligado) {
         const mapa = escolhas(storage);
         if (ligado) mapa[id] = true;
-        else delete mapa[id];
+        else mapa[id] = false;
+        storage.setItem(CHAVE_ESCOLHA, JSON.stringify(mapa));
+        return mapa;
+      }
+      function padraoLigado(storage) {
+        return storage.getItem(CHAVE_PADRAO) === "1";
+      }
+      function definirPadrao(storage, ligado) {
+        storage.setItem(CHAVE_PADRAO, ligado ? "1" : "0");
+      }
+      function compartilharNovos(storage, entries) {
+        if (!padraoLigado(storage)) return escolhas(storage);
+        const mapa = escolhas(storage);
+        (entries || []).forEach((entry) => {
+          if (entry && entry.id && mapa[entry.id] !== false && mapa[entry.id] !== true) mapa[entry.id] = true;
+        });
         storage.setItem(CHAVE_ESCOLHA, JSON.stringify(mapa));
         return mapa;
       }
@@ -508,17 +578,21 @@ var require_gestao_sync = __commonJS({
       }
       function idsCompartilhados(storage, entries) {
         const mapa = escolhas(storage);
-        return (entries || []).filter((e) => e && e.id && mapa[e.id]).map((e) => e.id);
+        return (entries || []).filter((e) => e && e.id && mapa[e.id] === true).map((e) => e.id);
       }
       const api = {
         CHAVE_FILA,
         CHAVE_ESCOLHA,
         CHAVE_APARELHO,
+        CHAVE_PADRAO,
         PROIBIDOS,
         fichaEnvio,
         textoProibido,
         escolhas,
         marcar,
+        padraoLigado,
+        definirPadrao,
+        compartilharNovos,
         fila,
         enfileirar,
         tirarDaFila,
@@ -21456,6 +21530,9 @@ var S = globalThis.FolhaAcessoSenha;
 var Lic = globalThis.FolhaLicencaOficial;
 var Sync = globalThis.FolhaGestaoSync;
 var $ = (id) => document.getElementById(id);
+function esc(valor) {
+  return String(valor == null ? "" : valor).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
 function texto(id, valor) {
   const el = $(id);
   if (el) el.textContent = valor == null ? "" : String(valor);
@@ -21479,9 +21556,7 @@ function lerLancamentos() {
 }
 function googlePermitido() {
   const href = window.location.href;
-  const prod = L.podeIniciarGoogleProducao(window.location);
-  if (prod.ok) return prod;
-  return L.podeIniciarGoogle(window.location);
+  return L.podeIniciarGoogleProducao(window.location);
 }
 async function sessaoAtual(supabase) {
   const { data } = await supabase.auth.getSession();
@@ -21538,6 +21613,7 @@ async function entrarEmail(acao) {
   const senha = $("acesso-senha") ? $("acesso-senha").value : "";
   if ($("acesso-senha")) $("acesso-senha").value = "";
   let r;
+  if (acao === "criar" || acao === "recuperar") L.guardarVolta(window.location);
   if (acao === "criar") r = await S.criarConta(supabase, email, senha, window.location);
   else if (acao === "recuperar") r = await S.recuperarSenha(supabase, email, window.location);
   else r = await S.entrar(supabase, email, senha);
@@ -21553,12 +21629,19 @@ async function entrarGoogle() {
     if (msg) msg.textContent = "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado.";
     return;
   }
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok && msg) msg.textContent = r.mensagem || "N\xE3o foi poss\xEDvel abrir o Google.";
 }
 var posicao = null;
+var convite = null;
+var demoConta = "";
+function demoLocal() {
+  const host = window.location.hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") return "";
+  return new URLSearchParams(window.location.search).get("demo-conta") || "";
+}
 async function rpc(supabase, nome, args) {
   const { data, error } = await supabase.rpc(nome, args || {});
   if (error) throw error;
@@ -21572,55 +21655,140 @@ async function carregarPosicao(supabase) {
     texto("gestao-status", "N\xE3o foi poss\xEDvel ler o v\xEDnculo agora. Os lan\xE7amentos continuam neste aparelho.");
     return;
   }
+  try {
+    convite = await rpc(supabase, "gestao_meu_convite");
+  } catch (_) {
+    convite = null;
+  }
   desenharGestao();
+  await mostrarPapeis(supabase);
+}
+async function mostrarPapeis(supabase) {
+  const caixa = $("conta-papeis");
+  const linkGestao = $("link-gestao");
+  const linkAdmin = $("link-admin");
+  const card = $("gestao-card");
+  if (!caixa) return;
+  let dono = false;
+  if (demoConta === "gestor") dono = false;
+  else if (demoConta === "prestador" || demoConta === "convite" || demoConta === "aceito" || demoConta === "vazio") dono = false;
+  else {
+    try {
+      const eu = await rpc(supabase, "painel_eu");
+      dono = !!(eu && eu.dono);
+    } catch (_) {
+      dono = false;
+    }
+  }
+  const papelPosicao = posicao && posicao.papel;
+  const gestor = demoConta === "gestor" || papelPosicao === "gerente" || papelPosicao === "gestor" || papelPosicao === "equipe" || papelPosicao === "lider";
+  if (linkGestao) linkGestao.hidden = !gestor;
+  if (linkAdmin) linkAdmin.hidden = !dono;
+  caixa.classList.toggle("hidden", !gestor && !dono);
+  if (card) card.classList.toggle("hidden", gestor || dono);
+  if (dono && gestor) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio e tamb\xE9m gere uma empresa.");
+  else if (dono) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio. O painel fica dispon\xEDvel abaixo.");
+  else if (gestor) texto("conta-papel-texto", "Voc\xEA gere " + (posicao && posicao.empresa_nome || "uma empresa") + ". A Gest\xE3o fica dispon\xEDvel abaixo.");
+  else texto("conta-papel-texto", "");
+}
+function termosHtml() {
+  return '<details><summary>Ler os termos</summary><p class="hint">A empresa v\xEA OS, ve\xEDculo, setor, situa\xE7\xE3o, datas, horas e pausas.</p><p class="hint">Valor, ajudante, desconto, quinzena e observa\xE7\xE3o pessoal nunca saem do celular.</p></details>';
 }
 function desenharGestao() {
+  const funil = $("gestao-funil");
   const box = $("gestao-carros");
-  if (!box) return;
+  const mais = $("gestao-mais");
+  if (!funil || !box) return;
+  funil.replaceChildren();
   box.replaceChildren();
-  if (!posicao || posicao.papel === "nenhum") {
-    texto("gestao-status", "Sem v\xEDnculo. Aceite o c\xF3digo do convite com o e-mail da conta. S\xF3 uma empresa fica ativa.");
-    return;
-  }
-  if (posicao.papel === "gerente") {
-    texto("gestao-status", "Esta conta \xE9 gerente de " + (posicao.empresa_nome || "sua empresa") + ". Abra a Gest\xE3o para ver a produ\xE7\xE3o.");
-    return;
-  }
-  if (posicao.status === "pendente_consentimento") {
-    texto("gestao-status", "Convite aceito. Confirme o consentimento para a empresa " + (posicao.empresa_nome || "") + ".");
-    return;
-  }
-  if (posicao.status !== "ativo") {
-    texto("gestao-status", "O v\xEDnculo n\xE3o est\xE1 ativo. Nada foi apagado neste celular.");
-    return;
-  }
-  texto("gestao-status", "V\xEDnculo ativo com " + (posicao.empresa_nome || "a empresa") + ". Marque cada carro que a empresa pode ver.");
-  const mapa = Sync.escolhas(localStorage);
-  lerLancamentos().forEach((entry) => {
-    const linha = document.createElement("label");
-    linha.className = "hint";
-    const caixa = document.createElement("input");
-    caixa.type = "checkbox";
-    caixa.checked = !!mapa[entry.id];
-    caixa.addEventListener("change", () => {
-      Sync.marcar(localStorage, entry.id, caixa.checked);
-      if (caixa.checked) Sync.enfileirar(localStorage, [entry.id]);
-      enviarFila();
-    });
-    linha.appendChild(caixa);
-    linha.appendChild(document.createTextNode(" OS " + (entry.os || "") + " \xB7 " + (entry.veiculo || "") + " \xB7 " + (entry.setor || "")));
-    box.appendChild(linha);
+  if (mais) mais.classList.add("hidden");
+  ["btn-gestao-aparelho", "btn-gestao-revogar"].forEach((id) => {
+    if ($(id)) $(id).classList.add("hidden");
   });
+  const papel = posicao && posicao.papel;
+  if (papel === "gerente") {
+    texto("gestao-status", "");
+    return;
+  }
+  const pendente = convite && convite.pendente || posicao && posicao.status === "pendente_consentimento";
+  if (pendente) {
+    const equipe = convite && convite.equipe_nome || posicao && posicao.equipe_nome || "da empresa";
+    const empresa = convite && convite.empresa_nome || posicao && posicao.empresa_nome || "a empresa";
+    funil.innerHTML = "<p>Voc\xEA foi convidado para participar da equipe " + esc(equipe) + " da empresa " + esc(empresa) + ".</p>" + termosHtml() + '<button type="button" class="btn primary" id="btn-gestao-aceitar-termos">Aceito e concordo com os termos</button>';
+    const botao = $("btn-gestao-aceitar-termos");
+    if (botao) botao.addEventListener("click", aceitarEConcordar);
+    texto("gestao-status", "");
+    return;
+  }
+  if (posicao && posicao.papel === "prestador" && posicao.status === "ativo") {
+    const equipe = posicao.equipe_nome || "sua equipe";
+    funil.innerHTML = "<p>Equipe atual: " + esc(equipe) + " da empresa " + esc(posicao.empresa_nome || "") + ".</p>";
+    if (mais) mais.classList.remove("hidden");
+    ["btn-gestao-aparelho", "btn-gestao-revogar"].forEach((id) => {
+      if ($(id)) $(id).classList.remove("hidden");
+    });
+    if ($("btn-gestao-aceitar")) $("btn-gestao-aceitar").classList.add("hidden");
+    if ($("gestao-codigo") && $("gestao-codigo").parentElement) $("gestao-codigo").parentElement.classList.add("hidden");
+    Sync.compartilharNovos(localStorage, lerLancamentos());
+    const mapa = Sync.escolhas(localStorage);
+    lerLancamentos().forEach((entry) => {
+      const linha = document.createElement("label");
+      linha.className = "hint";
+      const caixa = document.createElement("input");
+      caixa.type = "checkbox";
+      caixa.checked = mapa[entry.id] === true;
+      caixa.addEventListener("change", () => {
+        Sync.marcar(localStorage, entry.id, caixa.checked);
+        if (caixa.checked) Sync.enfileirar(localStorage, [entry.id]);
+        else Sync.tirarDaFila(localStorage, entry.id);
+        enviarFila();
+      });
+      linha.appendChild(caixa);
+      linha.appendChild(document.createTextNode(" Compartilhar OS " + (entry.os || "") + " \xB7 " + (entry.veiculo || "")));
+      box.appendChild(linha);
+    });
+    if (!$("gestao-status") || !$("gestao-status").textContent) {
+      texto("gestao-status", "Os carros compartilhados est\xE3o em dia.");
+    }
+    return;
+  }
+  const semConta = !demoConta && !posicao;
+  funil.innerHTML = semConta ? '<p class="hint">Entre na conta para ver se h\xE1 um convite. O gestor convida pelo e-mail.</p>' : '<p class="hint">Nenhum convite agora. O gestor convida pelo e-mail da sua conta.</p>';
+  if (mais) mais.classList.remove("hidden");
+  if ($("btn-gestao-aceitar")) $("btn-gestao-aceitar").classList.remove("hidden");
+  if ($("gestao-codigo") && $("gestao-codigo").parentElement) $("gestao-codigo").parentElement.classList.remove("hidden");
+  texto("gestao-status", "");
 }
 async function aceitarConvite() {
   const supabase = cliente();
   if (!supabase) return;
   try {
     await rpc(supabase, "gestao_aceitar_convite", { p_codigo: ($("gestao-codigo") && $("gestao-codigo").value || "").trim() });
-    texto("gestao-status", "Convite aceito. Agora confirme o consentimento.");
     await carregarPosicao(supabase);
   } catch (erro) {
     texto("gestao-status", "N\xE3o foi poss\xEDvel aceitar o convite. Confira o c\xF3digo e o e-mail da conta.");
+  }
+}
+async function aceitarEConcordar() {
+  if (demoConta) {
+    posicao = { papel: "prestador", status: "ativo", empresa_nome: "Oficina Exemplo", equipe_nome: "Tape\xE7aria" };
+    convite = null;
+    Sync.definirPadrao(localStorage, true);
+    desenharGestao();
+    texto("gestao-status", "Equipe ativa. Os carros compartilhados est\xE3o em dia.");
+    return;
+  }
+  const supabase = cliente();
+  if (!supabase) return;
+  try {
+    if (!posicao || posicao.status !== "pendente_consentimento") {
+      const codigo = convite && convite.codigo || $("gestao-codigo") && $("gestao-codigo").value || "";
+      await rpc(supabase, "gestao_aceitar_convite", { p_codigo: String(codigo).trim() });
+      posicao = await rpc(supabase, "gestao_minha_posicao");
+    }
+    await consentir();
+  } catch (_) {
+    texto("gestao-status", "N\xE3o foi poss\xEDvel aceitar o convite. Confira o e-mail da conta.");
   }
 }
 async function consentir() {
@@ -21629,8 +21797,12 @@ async function consentir() {
   const frase = "A empresa " + (posicao.empresa_nome || "") + " passa a ver OS, ve\xEDculo, setor, situa\xE7\xE3o, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observa\xE7\xE3o pessoal ficam s\xF3 no celular.";
   try {
     await rpc(supabase, "gestao_consentir", { p_vinculo: posicao.vinculo, p_texto: frase, p_confirma: true });
+    Sync.definirPadrao(localStorage, true);
+    Sync.compartilharNovos(localStorage, lerLancamentos());
+    Sync.enfileirar(localStorage, Sync.idsCompartilhados(localStorage, lerLancamentos()));
     await abrirAparelho(supabase, false);
     await carregarPosicao(supabase);
+    await enviarFila();
   } catch (_) {
     texto("gestao-status", "O consentimento n\xE3o foi gravado. Nada mudou nos lan\xE7amentos.");
   }
@@ -21707,6 +21879,7 @@ async function enviarFila() {
   }
 }
 function aoGravar() {
+  Sync.compartilharNovos(localStorage, lerLancamentos());
   const ids = Sync.idsCompartilhados(localStorage, lerLancamentos());
   if (ids.length) Sync.enfileirar(localStorage, ids);
   enviarFila();
@@ -21716,8 +21889,34 @@ async function depoisDoLogin(supabase) {
   await carregarPosicao(supabase);
   await enviarFila();
 }
+function desenharLogin() {
+  const box = $("acesso-corpo");
+  if (!box) return;
+  box.innerHTML = '<form id="acesso-form"><label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label><label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label><button type="submit" class="btn primary" data-acesso="email">Entrar com e-mail</button><button type="button" class="btn ghost" data-acesso="google">Entrar com Google</button></form><p class="hint" id="acesso-msg"></p>';
+}
+function aplicarDemo() {
+  demoConta = demoLocal();
+  if (!demoConta) return false;
+  if (demoConta === "gestor") {
+    posicao = { papel: "gerente", empresa_nome: "Oficina Exemplo" };
+    convite = null;
+  } else if (demoConta === "aceito") {
+    posicao = { papel: "prestador", status: "ativo", empresa_nome: "Oficina Exemplo", equipe_nome: "Tape\xE7aria" };
+    convite = null;
+  } else if (demoConta === "convite") {
+    posicao = { papel: "nenhum" };
+    convite = { pendente: true, codigo: "demo", equipe_nome: "Tape\xE7aria", empresa_nome: "Oficina Exemplo" };
+  } else {
+    posicao = { papel: "nenhum" };
+    convite = null;
+  }
+  desenharGestao();
+  mostrarPapeis(null);
+  return true;
+}
 async function iniciar() {
   globalThis.FolhaOficialConta = true;
+  desenharLogin();
   const supabase = cliente();
   const card = $("acesso-card");
   if (card) {
@@ -21750,11 +21949,33 @@ async function iniciar() {
   });
   if ($("btn-criar-conta")) $("btn-criar-conta").addEventListener("click", () => entrarEmail("criar"));
   if ($("btn-recuperar-senha")) $("btn-recuperar-senha").addEventListener("click", () => entrarEmail("recuperar"));
+  if ($("btn-sair-conta")) $("btn-sair-conta").addEventListener("click", async () => {
+    const atual = cliente();
+    if (atual) {
+      try {
+        await atual.auth.signOut();
+      } catch (_) {
+      }
+    }
+    window.location.reload();
+  });
   window.addEventListener("folha-conta-gravou", aoGravar);
   window.addEventListener("online", () => enviarFila());
-  if (!supabase) return;
-  const sessao = await sessaoAtual(supabase);
-  if (sessao) await depoisDoLogin(supabase);
-  else await conferirLicenca(supabase);
+  if (aplicarDemo()) return;
+  if (!supabase) {
+    desenharGestao();
+    return;
+  }
+  const sessaoAntes = await sessaoAtual(supabase);
+  if (!sessaoAntes) desenharGestao();
+  const sessao = sessaoAntes;
+  if (sessao) {
+    const volta = L.destinoDaVolta(window.location);
+    if (volta) {
+      window.location.replace(volta);
+      return;
+    }
+    await depoisDoLogin(supabase);
+  } else await conferirLicenca(supabase);
 }
 iniciar();

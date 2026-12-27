@@ -61,6 +61,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
       <button type="submit" class="btn primary big">Entrar com e-mail</button>
     </form>
     <p id="st-login" class="hint"></p>
+    <button type="button" class="btn ghost big" id="btn-demo-painel">Ver demonstração com dados de exemplo</button>
   </section>
   <section id="st-recusa" class="card ux-centro hidden">
     <h2>Sem acesso</h2>
@@ -93,15 +94,18 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
       <button type="button" class="btn ghost" data-tela="conta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3"/><path d="M5 19c1-3 3.2-4.5 7-4.5S18 16 19 19"/></svg>Minha conta</button>
     </div>
     <section id="tela-inicio" class="hidden">
-      <h2>Início</h2>
+      <h2>Agora no Folha Zero</h2>
+      <p id="st-demo-painel" class="hint hidden">Exemplo local. Sem mexer no banco.</p>
       <div class="ux-kpis">
-        <div class="ux-kpi num"><b id="n-ativas">0</b><span>Pessoas ativas</span><small style="display:block">Entraram ou fizeram backup em 30 dias</small></div>
-        <div class="ux-kpi num"><b id="n-carros">0</b><span>Carros lançados</span><small style="display:block">Somando os backups na nuvem</small></div>
-        <div class="ux-kpi"><b id="n-empresas">0</b><span>Empresas</span><small style="display:block">Sem a INOVA de teste</small></div>
-        <div class="ux-kpi"><b id="n-vencem">0</b><span>Vencem em 7 dias</span><small style="display:block">Licenças e degustações</small></div>
-        <div class="ux-kpi"><b id="n-pedidos">0</b><span>Pedidos esperando</span><small style="display:block">Ainda sem decisão</small></div>
-        <div class="ux-kpi"><b id="n-avulsos">0</b><span>Pessoas avulsas</span><small style="display:block">Contas fora de empresa</small></div>
+        <div class="ux-kpi num"><b id="n-ativas">0</b><span>Usuários ativos</span><small style="display:block">Entraram ou fizeram backup em 30 dias</small></div>
+        <div class="ux-kpi"><b id="n-vencem">0</b><span>Licenças a vencer</span><small style="display:block">Nos próximos 7 dias</small></div>
+        <div class="ux-kpi"><b id="n-empresas">0</b><span>Empresas ativas</span><small style="display:block">Sem a INOVA de teste</small></div>
+        <div class="ux-kpi"><b id="n-alertas">0</b><span>Alertas</span><small style="display:block">Pedidos esperando e prazos próximos</small></div>
       </div>
+      <p class="hint">Os detalhes ficam nos menus Pessoas, Licenças, Empresas e Pedidos.</p>
+      <span id="n-carros" class="hidden">0</span>
+      <span id="n-pedidos" class="hidden">0</span>
+      <span id="n-avulsos" class="hidden">0</span>
     </section>
     <section id="tela-pessoas" class="card hidden">
       <h2>Pessoas cadastradas</h2>
@@ -134,7 +138,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
       <p class="hint">O convite fica em rascunho. Nenhum e-mail é enviado. Copie o código e mande você mesmo.</p>
       <form id="form-convite">
         <label>E-mail<input id="conv-email" type="email" autocomplete="off"></label>
-        <label>Tipo<select id="conv-tipo"><option value="avulso">Pessoa avulsa</option><option value="gerente">Gerente</option></select></label>
+        <label>Tipo<select id="conv-tipo"><option value="avulso">Pessoa avulsa</option><option value="gerente">Gestor</option></select></label>
         <button type="submit" class="btn primary big">Criar convite</button>
       </form>
       <p id="st-convite" class="hint"></p>

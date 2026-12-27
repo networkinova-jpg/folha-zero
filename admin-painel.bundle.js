@@ -44,9 +44,40 @@ var require_login_google = __commonJS({
         const u = new URL(location2.href);
         return u.origin + u.pathname;
       }
+      function retornoEstavel(location2) {
+        const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+        }
+        return u.origin + "/";
+      }
+      function guardarVolta(location2) {
+        try {
+          const u = new URL(location2.href);
+          sessionStorage.setItem("folhazero_volta", u.pathname);
+        } catch (_) {
+        }
+      }
+      function destinoDaVolta(location2) {
+        try {
+          const salvo = sessionStorage.getItem("folhazero_volta") || "";
+          sessionStorage.removeItem("folhazero_volta");
+          if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
+          const atual = new URL(location2.href).pathname;
+          if (salvo === atual) return "";
+          return salvo;
+        } catch (_) {
+          return "";
+        }
+      }
       const PAGINAS_PRODUCAO = [
         "https://networkinova-jpg.github.io/folha-zero/",
-        "https://networkinova-jpg.github.io/folha-zero/index.html"
+        "https://networkinova-jpg.github.io/folha-zero/index.html",
+        "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/",
+        "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/index.html"
       ];
       function podeIniciarGoogleProducao(location2) {
         if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
@@ -56,19 +87,30 @@ var require_login_google = __commonJS({
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: "origem_nao_autorizada" };
-        return { ok: true, redirectTo };
-      }
-      function podeIniciarGoogle(location2) {
-        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
-        if (origemProducao(location2.origin)) return { ok: false, motivo: "origem_producao" };
-        let redirectTo;
+        const estavel = retornoEstavel(location2);
+        let caminho = "";
         try {
-          redirectTo = retornoDaPagina(location2);
+          caminho = new URL(location2.href).pathname;
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (origemProducao(redirectTo)) return { ok: false, motivo: "origem_producao" };
+        const host = new URL(location2.href).hostname;
+        const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
+        const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
+        if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+        return { ok: true, redirectTo: estavel };
+      }
+      function podeIniciarGoogle(location2) {
+        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
+        let redirectTo;
+        try {
+          redirectTo = retornoEstavel(location2);
+        } catch (_) {
+          return { ok: false, motivo: "pagina_invalida" };
+        }
+        if (origemProducao(location2.origin) && new URL(location2.href).pathname.indexOf("/folha-zero") !== 0) {
+          return { ok: false, motivo: "origem_producao" };
+        }
         return { ok: true, redirectTo };
       }
       function mensagemDeErro(codigo) {
@@ -113,6 +155,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogleProducao(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogleProducao(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
@@ -127,6 +170,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogle(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogle(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: {
@@ -148,6 +192,9 @@ var require_login_google = __commonJS({
         podeIniciarGoogleProducao,
         podeIniciarGoogle,
         retornoDaPagina,
+        retornoEstavel,
+        guardarVolta,
+        destinoDaVolta,
         erroVisivelNaUrl,
         limparUrl,
         mensagemDeSessao,
@@ -208,6 +255,15 @@ var require_acesso_senha = __commonJS({
       }
       function retornoDaPagina(location2) {
         const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          const caminho = u.pathname;
+          if (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html") {
+            return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+          }
+        }
         return u.origin + u.pathname;
       }
       function resposta(motivo, ok) {
@@ -21394,6 +21450,7 @@ async function carregar(supabase) {
   texto("n-empresas", resumo.empresas);
   texto("n-vencem", resumo.vencem);
   texto("n-ativas", resumo.pessoas);
+  texto("n-alertas", (Number(resumo.pedidos) || 0) + (Number(resumo.vencem) || 0));
   texto("n-carros", resumo.carros);
   texto("c-pedidos", resumo.pedidos);
   const euR = await chamar("painel_eu");
@@ -21630,14 +21687,34 @@ async function entrarDeNovo() {
     await supabase.auth.signOut({ scope: "local" });
   } catch (_) {
   }
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok) texto("st-expirada-extra", "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado no projeto.");
 }
+function demoPainel() {
+  const host = window.location.hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") return false;
+  return new URLSearchParams(window.location.search).get("demo") === "1";
+}
+function abrirDemoPainel() {
+  mostrar("dono");
+  texto("chip-conta", "Dono");
+  texto("n-ativas", "12");
+  texto("n-vencem", "2");
+  texto("n-empresas", "3");
+  texto("n-alertas", "4");
+  const aviso = $("st-demo-painel");
+  if (aviso) aviso.classList.remove("hidden");
+}
 async function iniciar() {
   const aviso = L.erroVisivelNaUrl(window.location.href);
   if (aviso) texto("st-entrada", aviso);
+  if ($("btn-demo-painel")) $("btn-demo-painel").addEventListener("click", abrirDemoPainel);
+  if (demoPainel()) {
+    abrirDemoPainel();
+    return;
+  }
   const supabase = cliente();
   supabaseAtual = supabase;
   if (!supabase) {
@@ -21728,7 +21805,7 @@ $("btn-tentar").addEventListener("click", () => iniciar());
 $("btn-google").addEventListener("click", async () => {
   const supabase = cliente();
   if (!supabase) return;
-  const r = await L.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok) texto("st-entrada", "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado no projeto.");

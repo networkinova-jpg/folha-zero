@@ -77,6 +77,7 @@ test('abrir a v24 não regrava nem apaga o documento da v23', () => {
   const vrz = folha(w, 'VRZ Blindados', 11, 2);
   assert.equal(w.localStorage.getItem('folhazero_v1'), bruto);
   w.document.getElementById('s-operador').value = 'Pessoa Real';
+  w.document.getElementById('s-operador').value = 'Pessoa Real';
   w.document.getElementById('btn-salvar-op').click();
   const depois = JSON.parse(w.localStorage.getItem('folhazero_v1'));
   assert.equal(depois.entries.length, 5);

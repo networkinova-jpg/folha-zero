@@ -3,6 +3,7 @@
   const CHAVE_FILA = 'folhazero_gestao_fila';
   const CHAVE_ESCOLHA = 'folhazero_gestao_escolhas';
   const CHAVE_APARELHO = 'folhazero_gestao_dispositivo';
+  const CHAVE_PADRAO = 'folhazero_gestao_padrao';
   const PROIBIDOS = ['valor', 'ajudante', 'desconto', 'quinzena', 'obs', 'observacao', 'aliquota', 'documento', 'empresa'];
 
   function fichaEnvio(entry) {
@@ -51,7 +52,25 @@
   function marcar(storage, id, ligado) {
     const mapa = escolhas(storage);
     if (ligado) mapa[id] = true;
-    else delete mapa[id];
+    else mapa[id] = false;
+    storage.setItem(CHAVE_ESCOLHA, JSON.stringify(mapa));
+    return mapa;
+  }
+
+  function padraoLigado(storage) {
+    return storage.getItem(CHAVE_PADRAO) === '1';
+  }
+
+  function definirPadrao(storage, ligado) {
+    storage.setItem(CHAVE_PADRAO, ligado ? '1' : '0');
+  }
+
+  function compartilharNovos(storage, entries) {
+    if (!padraoLigado(storage)) return escolhas(storage);
+    const mapa = escolhas(storage);
+    (entries || []).forEach((entry) => {
+      if (entry && entry.id && mapa[entry.id] !== false && mapa[entry.id] !== true) mapa[entry.id] = true;
+    });
     storage.setItem(CHAVE_ESCOLHA, JSON.stringify(mapa));
     return mapa;
   }
@@ -85,12 +104,12 @@
 
   function idsCompartilhados(storage, entries) {
     const mapa = escolhas(storage);
-    return (entries || []).filter((e) => e && e.id && mapa[e.id]).map((e) => e.id);
+    return (entries || []).filter((e) => e && e.id && mapa[e.id] === true).map((e) => e.id);
   }
 
   const api = {
-    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, PROIBIDOS,
-    fichaEnvio, textoProibido, escolhas, marcar, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
+    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, PROIBIDOS,
+    fichaEnvio, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
   };
   root.FolhaGestaoSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

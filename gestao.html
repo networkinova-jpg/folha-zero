@@ -108,23 +108,25 @@ body.ux .ux-priv{background:#f4f6f9}
       <button type="button" class="btn ghost" data-tela="equipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2"/><path d="M3 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5M14 14.5c2 .3 3.5 1.4 4 3.5"/></svg>Equipes e convites</button>
     </div>
     <section id="tela-inicio" class="card hidden">
-      <h2>Início</h2>
+      <h2>Agora na produção</h2>
       <p id="st-empresa" class="hint"></p>
       <div class="ux-kpis">
         <div class="ux-kpi info"><b id="n-ativos">0</b><span>Em andamento</span></div>
         <div class="ux-kpi warn"><b id="n-pausados">0</b><span>Pausados</span></div>
-        <div class="ux-kpi ok"><b id="n-dentro">0</b><span>Dentro do SLA</span></div>
-        <div class="ux-kpi warn"><b id="n-perto">0</b><span>Perto do SLA</span></div>
-        <div class="ux-kpi err"><b id="n-fora">0</b><span>Fora do SLA</span></div>
-        <div class="ux-kpi ok"><b id="n-concluidos">0</b><span>Concluídos</span></div>
-        <div class="ux-kpi info"><b id="n-media">0</b><span>Média geral</span></div>
+        <div class="ux-kpi err"><b id="n-fora">0</b><span>Atrasados no SLA</span></div>
+        <div class="ux-kpi ok"><b id="n-hoje">0</b><span>Finalizados hoje</span></div>
       </div>
-      <h3>Equipes da empresa</h3>
-      <p class="hint">Toque numa equipe para ver prestador, hora de início, pausa, tempo útil e SLA.</p>
-      <div id="lista-equipes-inicio" class="ux-setor"></div>
-      <div id="detalhe-equipe"></div>
-      <h3>Gargalos</h3>
+      <h3>Produção por setor</h3>
+      <p class="hint">Toque num setor para ver os carros, a OS e a linha do tempo.</p>
+      <div id="lista-setores-inicio" class="ux-setor"></div>
+      <h3>Gargalo do dia</h3>
       <div id="lista-gargalos"></div>
+      <div id="lista-equipes-inicio" class="hidden"></div>
+      <div id="detalhe-equipe" class="hidden"></div>
+      <span id="n-concluidos" class="hidden">0</span>
+      <span id="n-dentro" class="hidden">0</span>
+      <span id="n-perto" class="hidden">0</span>
+      <span id="n-media" class="hidden">0</span>
     </section>
     <section id="tela-setores" class="card hidden">
       <h2>Por setor</h2>
@@ -146,7 +148,7 @@ body.ux .ux-priv{background:#f4f6f9}
     </section>
     <section id="tela-sla" class="card hidden">
       <h2>SLA</h2>
-      <p class="hint">A média real dos carros finalizados vira a referência do setor. Sem finalizados, vale o prazo salvo. O padrão é 8h. Horas e minutos viram um número decimal no banco, sem mudar a coluna.</p>
+      <p class="hint">Sem ajuste manual, o SLA do setor é a média móvel dos últimos 10 carros finalizados. Com menos de 10, usa os que existem. Sem nenhum, o padrão é 8h. Se o gestor salvar horas e minutos, o valor manual prevalece.</p>
       <div id="lista-sla"></div>
     </section>
     <section id="tela-equipes" class="hidden">

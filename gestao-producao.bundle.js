@@ -44,9 +44,40 @@ var require_login_google = __commonJS({
         const u = new URL(location2.href);
         return u.origin + u.pathname;
       }
+      function retornoEstavel(location2) {
+        const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+        }
+        return u.origin + "/";
+      }
+      function guardarVolta(location2) {
+        try {
+          const u = new URL(location2.href);
+          sessionStorage.setItem("folhazero_volta", u.pathname);
+        } catch (_) {
+        }
+      }
+      function destinoDaVolta(location2) {
+        try {
+          const salvo = sessionStorage.getItem("folhazero_volta") || "";
+          sessionStorage.removeItem("folhazero_volta");
+          if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
+          const atual = new URL(location2.href).pathname;
+          if (salvo === atual) return "";
+          return salvo;
+        } catch (_) {
+          return "";
+        }
+      }
       const PAGINAS_PRODUCAO = [
         "https://networkinova-jpg.github.io/folha-zero/",
-        "https://networkinova-jpg.github.io/folha-zero/index.html"
+        "https://networkinova-jpg.github.io/folha-zero/index.html",
+        "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/",
+        "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/index.html"
       ];
       function podeIniciarGoogleProducao(location2) {
         if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
@@ -56,19 +87,30 @@ var require_login_google = __commonJS({
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (PAGINAS_PRODUCAO.indexOf(redirectTo) < 0) return { ok: false, motivo: "origem_nao_autorizada" };
-        return { ok: true, redirectTo };
-      }
-      function podeIniciarGoogle(location2) {
-        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
-        if (origemProducao(location2.origin)) return { ok: false, motivo: "origem_producao" };
-        let redirectTo;
+        const estavel = retornoEstavel(location2);
+        let caminho = "";
         try {
-          redirectTo = retornoDaPagina(location2);
+          caminho = new URL(location2.href).pathname;
         } catch (_) {
           return { ok: false, motivo: "pagina_invalida" };
         }
-        if (origemProducao(redirectTo)) return { ok: false, motivo: "origem_producao" };
+        const host = new URL(location2.href).hostname;
+        const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
+        const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
+        if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+        return { ok: true, redirectTo: estavel };
+      }
+      function podeIniciarGoogle(location2) {
+        if (!location2 || !location2.href) return { ok: false, motivo: "sem_pagina" };
+        let redirectTo;
+        try {
+          redirectTo = retornoEstavel(location2);
+        } catch (_) {
+          return { ok: false, motivo: "pagina_invalida" };
+        }
+        if (origemProducao(location2.origin) && new URL(location2.href).pathname.indexOf("/folha-zero") !== 0) {
+          return { ok: false, motivo: "origem_producao" };
+        }
         return { ok: true, redirectTo };
       }
       function mensagemDeErro(codigo) {
@@ -113,6 +155,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogleProducao(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogleProducao(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: permitido.redirectTo, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } }
@@ -127,6 +170,7 @@ var require_login_google = __commonJS({
       async function iniciarGoogle(cliente2, location2, navegar) {
         const permitido = podeIniciarGoogle(location2);
         if (!permitido.ok) return permitido;
+        guardarVolta(location2);
         const { data, error } = await cliente2.auth.signInWithOAuth({
           provider: "google",
           options: {
@@ -148,6 +192,9 @@ var require_login_google = __commonJS({
         podeIniciarGoogleProducao,
         podeIniciarGoogle,
         retornoDaPagina,
+        retornoEstavel,
+        guardarVolta,
+        destinoDaVolta,
         erroVisivelNaUrl,
         limparUrl,
         mensagemDeSessao,
@@ -208,6 +255,15 @@ var require_acesso_senha = __commonJS({
       }
       function retornoDaPagina(location2) {
         const u = new URL(location2.href);
+        if (u.hostname === "networkinova-jpg.github.io" && u.pathname.indexOf("/folha-zero") === 0) {
+          return "https://networkinova-jpg.github.io/folha-zero/";
+        }
+        if (u.hostname === "wild-voice-4f08.folha-zero-networkinova.workers.dev") {
+          const caminho = u.pathname;
+          if (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html") {
+            return "https://wild-voice-4f08.folha-zero-networkinova.workers.dev/";
+          }
+        }
         return u.origin + u.pathname;
       }
       function resposta(motivo, ok) {
@@ -446,6 +502,27 @@ var require_gestao_producao_logica = __commonJS({
         if (minutos >= limite * 0.8) return "perto";
         return "dentro";
       }
+      function instanteFim(carro) {
+        return String(carro.dataTermino || "") + "T" + String(carro.horaTermino || "00:00");
+      }
+      function mediaMovel(carros, setor, equipeId) {
+        const grupo = agruparSetor(setor);
+        const lista = (carros || []).map((bruto) => ({ bruto, carro: fichaPermitida(bruto) })).filter((item) => {
+          if (!item.carro.dataTermino) return false;
+          if (agruparSetor(item.carro.setor) !== grupo) return false;
+          if (equipeId && (item.bruto.equipeId || item.bruto.equipe_id || "") !== equipeId) return false;
+          return tempoUtil(item.carro, instanteFim(item.carro)).horas;
+        }).sort((a, b) => instanteFim(b.carro).localeCompare(instanteFim(a.carro))).slice(0, 10);
+        if (!lista.length) return { minutos: SLA_PADRAO * 60, n: 0, origem: "padrao" };
+        const soma = lista.reduce((total, item) => total + tempoUtil(item.carro, instanteFim(item.carro)).minutos, 0);
+        return { minutos: Math.round(soma / lista.length), n: lista.length, origem: "media_movel" };
+      }
+      function slaManual2(item) {
+        if (!item) return false;
+        if (item.manual === true) return true;
+        const prazo = Number(item.prazoHoras != null ? item.prazoHoras : item.prazo_horas_uteis);
+        return prazo === prazo && prazo !== SLA_PADRAO;
+      }
       function indicadores(entrada) {
         const pedido = entrada || {};
         const inicio = pedido.inicio;
@@ -479,22 +556,26 @@ var require_gestao_producao_logica = __commonJS({
         let mediaMin = 0;
         let mediaN = 0;
         const lista = (pedido.carros || []).filter((carro) => noPeriodo(carro, inicio, fim)).map((bruto) => ({ bruto, carro: fichaPermitida(bruto) }));
-        const medias = {};
-        lista.forEach((item) => {
-          if (!item.carro.dataTermino) return;
-          const util = tempoUtil(item.carro, agora);
-          if (!util.horas) return;
-          const grupo = agruparSetor(item.carro.setor);
-          if (!medias[grupo]) medias[grupo] = { min: 0, n: 0 };
-          medias[grupo].min += util.minutos;
-          medias[grupo].n += 1;
+        const manuais = {};
+        (pedido.sla || []).forEach((item) => {
+          manuais[item.setor] = slaManual2(item);
         });
+        const carrosBase = pedido.carros || [];
         function referencia(grupo) {
           const salvo = prazos[grupo] != null ? prazos[grupo] : SETORES.indexOf(grupo) >= 0 ? SLA_PADRAO : null;
-          if (medias[grupo] && medias[grupo].n) {
-            return { horas: medias[grupo].min / medias[grupo].n / 60, usouMedia: true, salvo, mediaMin: Math.round(medias[grupo].min / medias[grupo].n) };
+          const media2 = mediaMovel(carrosBase, grupo, pedido.equipeId || "");
+          if (manuais[grupo]) {
+            return { horas: salvo, usouMedia: false, manual: true, origem: "manual", salvo, mediaMin: media2.n ? media2.minutos : null, amostra: media2.n };
           }
-          return { horas: salvo, usouMedia: false, salvo, mediaMin: null };
+          return {
+            horas: media2.minutos / 60,
+            usouMedia: media2.origem === "media_movel",
+            manual: false,
+            origem: media2.origem,
+            salvo,
+            mediaMin: media2.n ? media2.minutos : null,
+            amostra: media2.n
+          };
         }
         lista.forEach((item) => {
           const bruto = item.bruto;
@@ -623,6 +704,9 @@ var require_gestao_producao_logica = __commonJS({
               prazoHoras: prazos[nome],
               referenciaHoras: ref.horas,
               usouMedia: ref.usouMedia,
+              manual: !!ref.manual,
+              origem: ref.origem,
+              amostra: ref.amostra || 0,
               mediaRealMin: ref.mediaMin,
               dentro: setores[nome].dentro,
               perto: setores[nome].perto,
@@ -647,6 +731,8 @@ var require_gestao_producao_logica = __commonJS({
         decidirDispositivo,
         tempoUtil,
         indicadores,
+        mediaMovel,
+        slaManual: slaManual2,
         fmtDuracao,
         prazoDecimal,
         partesPrazo,
@@ -691,7 +777,7 @@ var require_gestao_tela = __commonJS({
         if (item.situacao === "sessao_expirada") return Object.assign({}, base, { expirada: true, botoes: ["sair"] });
         if (item.situacao === "erro_temporario" && !item.demonstracao) return Object.assign({}, base, { temporario: true, botoes: ["tentar", "sair"] });
         if (item.sqlAusente && !item.demonstracao) return Object.assign({}, base, { sqlAusente: true, botoes: ["demo", "sair"] });
-        if (item.demonstracao || item.papel === "gerente") {
+        if (item.demonstracao || item.papel === "gerente" || item.papel === "gestor" || item.papel === "equipe" || item.papel === "lider") {
           return Object.assign({}, base, { painel: true, gerente: true, demonstracao: !!item.demonstracao, sqlAusente: false, botoes: ["sair"] });
         }
         if (!item.sessao) return Object.assign({}, base, { entrada: true, botoes: ["google"] });
@@ -755,7 +841,8 @@ var require_gestao_tela = __commonJS({
           inicio: base.inicio,
           fim: base.fim,
           agora: base.agora,
-          sla: base.sla
+          sla: base.sla,
+          equipeId: filtro2 && filtro2.equipe || ""
         });
         const escolhidos = filtrarCarros(base.carros, filtro2);
         const ind = logica().indicadores({
@@ -781,13 +868,42 @@ var require_gestao_tela = __commonJS({
         const os = Object.keys(porOs).filter((chave) => osVistos[chave]).map((chave) => {
           const card = porOs[chave];
           card.etapas.sort((a, b) => ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo) || String(a.dataInicio).localeCompare(String(b.dataInicio)));
+          let real = 0;
+          let esperado = 0;
+          let comHora = false;
+          card.etapas.forEach((etapa) => {
+            const util = logica().tempoUtil(etapa, base.agora);
+            const prazo = (geral.sla || []).find((item) => item.setor === etapa.grupo);
+            if (util.horas) {
+              real += util.minutos;
+              comHora = true;
+            }
+            if (prazo && prazo.referenciaHoras != null && logica().SETORES.indexOf(etapa.grupo) >= 0) esperado += Math.round(Number(prazo.referenciaHoras) * 60);
+          });
+          card.slaRealMin = comHora ? real : null;
+          card.slaEsperadoMin = esperado;
+          card.slaTexto = !comHora ? "Sem hora para somar o SLA da OS" : esperado ? logica().fmtDuracao(real) + " de " + logica().fmtDuracao(esperado) : logica().fmtDuracao(real) + ". Esta OS n\xE3o tem setor com SLA.";
           return card;
+        });
+        const hoje = String(base.agora || "").slice(0, 10);
+        const finalizadosHoje = (base.carros || []).filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
+        const pessoasPorSetor = {};
+        logica().SETORES.forEach((nome) => {
+          pessoasPorSetor[nome] = [];
+        });
+        detalhes.forEach((carro) => {
+          if (carro.dataTermino || !pessoasPorSetor[carro.grupo]) return;
+          const nome = carro.prestadorNome || "Sem nome";
+          if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
         });
         return {
           ativos: ind.inicio.andamento,
           pausados: ind.inicio.pausasAbertas,
           concluidos: ind.inicio.finalizados,
+          finalizadosHoje,
           foraSla: ind.inicio.foraSla,
+          gargaloDia: ind.inicio.setorMaisParado,
+          pessoasPorSetor,
           dentro: geral.inicio.dentro,
           perto: geral.inicio.perto,
           mediaGeral: logica().fmtDuracao(geral.inicio.mediaGeralMin),
@@ -949,6 +1065,20 @@ var require_gestao_tela = __commonJS({
               pausas: [{ motivo: "Fim de expediente", outro: false, inicio: "2026-11-12T12:00", fim: "2026-11-12T13:00" }],
               valor: 999,
               observacao: "nao mostrar"
+            },
+            {
+              os: "OS-210",
+              veiculo: "Exemplo hoje",
+              setor: "Montagem",
+              situacao: "Finalizado",
+              dataInicio: "2026-11-23",
+              horaInicio: "08:00",
+              dataTermino: "2026-11-23",
+              horaTermino: "11:00",
+              equipeId: "equipe-montagem",
+              prestadorEmail: "ana@example.invalid",
+              prestadorNome: "Ana",
+              pausas: []
             }
           ]
         };
@@ -21902,6 +22032,7 @@ var $ = (id) => document.getElementById(id);
 var CHAVE_APARELHO = "folhazero_teste_dispositivo";
 var supabaseAtual = null;
 var estado = { sessao: false, situacao: "", papel: "nenhum", demonstracao: false, sqlAusente: false };
+var slaManual = {};
 var telaAtual = "inicio";
 var dados = null;
 var filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
@@ -22006,7 +22137,7 @@ function desenhar() {
     el.classList.toggle("primary", el.getAttribute("data-tela") === telaAtual);
   });
   texto("chip-modo", estado.demonstracao ? "Demonstra\xE7\xE3o local" : "Ao vivo");
-  texto("chip-papel", v.gerente ? "Gerente" : v.prestador ? "Prestador" : "");
+  texto("chip-papel", v.gerente ? "Gestor" : v.prestador ? "Prestador" : "");
   if (v.gerente && dados) pintarGerente();
   if (v.prestador) pintarPrestador();
 }
@@ -22025,16 +22156,34 @@ function pintarGerente() {
   texto("n-ativos", geral.ativos);
   texto("n-pausados", geral.pausados);
   texto("n-concluidos", geral.concluidos);
+  texto("n-hoje", geral.finalizadosHoje);
   texto("n-fora", geral.foraSla);
   texto("n-dentro", geral.dentro);
   texto("n-perto", geral.perto);
   texto("n-media", geral.mediaGeral);
+  const setoresInicio = limpar("lista-setores-inicio");
+  if (setoresInicio) {
+    geral.porSetor.filter((item) => item.setor !== "Outros" || item.andamento || item.finalizados).forEach((item) => {
+      const botaoSetor = document.createElement("button");
+      botaoSetor.type = "button";
+      if (item.atrasado) botaoSetor.className = "alerta";
+      const nome = document.createElement("span");
+      nome.textContent = item.setor;
+      const extra = document.createElement("small");
+      const pessoas = geral.pessoasPorSetor && geral.pessoasPorSetor[item.setor] || [];
+      extra.textContent = item.andamento + " agora" + (pessoas.length ? ". " + pessoas.join(", ") : ". Ningu\xE9m neste setor");
+      botaoSetor.appendChild(nome);
+      botaoSetor.appendChild(extra);
+      botaoSetor.addEventListener("click", () => {
+        filtro.setor = item.setor;
+        telaAtual = "setores";
+        desenhar();
+      });
+      setoresInicio.appendChild(botaoSetor);
+    });
+  }
   const gargalos = limpar("lista-gargalos");
-  [
-    "Mais carros aguardando etapa anterior: " + painel.gargalos[0],
-    "Maior tempo \xFAtil: " + painel.gargalos[1],
-    "Mais tempo de pausa: " + painel.gargalos[2]
-  ].forEach((linha) => gargalos.appendChild(paragrafo(linha)));
+  gargalos.appendChild(paragrafo("O setor mais parado agora \xE9 " + (geral.gargaloDia || "sem setor") + "."));
   preencherFiltros();
   desenharChips();
   const setores = limpar("lista-setores");
@@ -22271,7 +22420,8 @@ function blocoSla(item) {
   bloco.appendChild(rotulo);
   const media = document.createElement("p");
   media.className = "hint";
-  media.textContent = item.mediaRealMin != null ? "M\xE9dia real dos finalizados: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + ". Refer\xEAncia em uso: " + GestoesLogica().fmtDuracao(item.referenciaHoras * 60) + "." : "Ainda sem finalizados. Refer\xEAncia em uso: " + GestoesLogica().fmtDuracao((item.prazoHoras || 8) * 60) + ".";
+  const origem = item.manual ? "manual" : item.usouMedia ? "m\xE9dia m\xF3vel" : "padr\xE3o 8h";
+  media.textContent = "SLA em uso: " + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + " (" + origem + ")." + (item.mediaRealMin != null ? " M\xE9dia m\xF3vel: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + " com " + (item.amostra || 0) + " carro(s)." : "");
   bloco.appendChild(media);
   const campos = document.createElement("div");
   campos.className = "ux-par";
@@ -22319,6 +22469,7 @@ function cartaoOs(card) {
   const veiculo = document.createElement("p");
   veiculo.textContent = card.veiculo || "Ve\xEDculo n\xE3o informado";
   bloco.appendChild(veiculo);
+  bloco.appendChild(paragrafo("SLA da OS: " + (card.slaTexto || "sem c\xE1lculo")));
   (card.etapas || []).forEach((etapa) => bloco.appendChild(linhaEtapa(etapa)));
   return bloco;
 }
@@ -22389,7 +22540,7 @@ async function salvarSla(setor, horas, minutos) {
     return;
   }
   if (estado.demonstracao) {
-    dados.sla = dados.sla.map((item) => item.setor === setor ? { setor, prazoHoras: prazo } : item);
+    dados.sla = dados.sla.map((item) => item.setor === setor ? { setor, prazoHoras: prazo, manual: true } : item);
     texto("st-empresa", T.ROTULO_EXEMPLO);
     desenhar();
     return;
@@ -22398,6 +22549,7 @@ async function salvarSla(setor, horas, minutos) {
   if (!supabase || !estado.empresaId) return;
   const r = await criarChamada(supabase)("gestao_sla_definir", { p_empresa: estado.empresaId, p_setor: setor, p_horas: prazo });
   if (!r.ok) return tratar(r.tipo);
+  slaManual[setor] = true;
   await carregarGerente();
 }
 async function arquivarEquipe(equipe) {
@@ -22445,7 +22597,7 @@ async function carregarGerente() {
     agora: periodo.agora,
     carros: carros.data || [],
     vinculos: vinculos.data || [],
-    sla: sla.data || [],
+    sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
     equipes: [],
     convites: []
   };
@@ -22479,7 +22631,7 @@ async function conferir() {
   estado.papel = posicao.data.papel || "nenhum";
   estado.empresaId = posicao.data.empresa_id || null;
   estado.empresaNome = posicao.data.empresa_nome || "";
-  if (estado.papel === "gerente") await carregarGerente();
+  if (estado.papel === "gerente" || estado.papel === "gestor" || estado.papel === "equipe" || estado.papel === "lider") await carregarGerente();
   else await carregarPrestador(posicao.data);
 }
 async function sair() {
@@ -22497,7 +22649,7 @@ async function entrarDeNovo() {
     await supabase.auth.signOut({ scope: "local" });
   } catch (_) {
   }
-  const r = await G.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await G.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok) texto("st-expirada-extra", "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado no projeto.");
@@ -22564,7 +22716,7 @@ $("btn-tentar").addEventListener("click", () => {
 $("btn-google").addEventListener("click", async () => {
   const supabase = cliente();
   if (!supabase) return;
-  const r = await G.iniciarGoogle(supabase, window.location, (url) => {
+  const r = await G.iniciarGoogleProducao(supabase, window.location, (url) => {
     window.location.assign(url);
   });
   if (!r.ok) texto("st-entrada", "O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado no projeto.");
@@ -22585,6 +22737,7 @@ $("form-entrar").addEventListener("submit", async (ev) => {
 $("btn-criar").addEventListener("click", async () => {
   const supabase = cliente();
   if (!supabase) return;
+  G.guardarVolta(window.location);
   const r = await S.criarConta(supabase, $("acesso-email").value, $("acesso-senha").value, window.location);
   $("acesso-senha").value = "";
   texto("st-login", r.mensagem);
@@ -22592,6 +22745,7 @@ $("btn-criar").addEventListener("click", async () => {
 $("btn-senha").addEventListener("click", async () => {
   const supabase = cliente();
   if (!supabase) return;
+  G.guardarVolta(window.location);
   const r = await S.recuperarSenha(supabase, $("acesso-email").value, window.location);
   texto("st-login", r.mensagem);
 });

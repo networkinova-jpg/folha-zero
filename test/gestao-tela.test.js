@@ -42,7 +42,8 @@ test('a demonstração mostra setores, pausas e não leva valor', () => {
   const painel = tela.montarPainel(exemplo, {});
   assert.equal(painel.ativos, 1);
   assert.equal(painel.pausados, 1);
-  assert.equal(painel.concluidos, 4);
+  assert.equal(painel.concluidos, 5);
+  assert.equal(painel.finalizadosHoje, 1);
   assert.equal(painel.porSetor.length, 11);
   assert.deepEqual(painel.porSetor.slice(0, 10).map((item) => item.setor), require('../gestao-producao-logica.js').SETORES);
   assert.equal(painel.porSetor[10].setor, 'Outros');
@@ -50,8 +51,10 @@ test('a demonstração mostra setores, pausas e não leva valor', () => {
   assert.equal(painel.pausas[painel.pausas.length - 1].fimExp, true);
   const almoco = painel.pausas.find((item) => item.motivo === 'Almoço/café');
   assert.equal(almoco.fimExp, true);
-  assert.equal(painel.os.length, 2);
+  assert.equal(painel.os.length, 3);
   const os100 = painel.os.find((item) => item.os === 'OS-100');
+  assert.equal(os100.slaEsperadoMin > 0, true);
+  assert.equal(typeof os100.slaTexto, 'string');
   assert.deepEqual(os100.etapas.map((item) => item.setor), ['Desmontagem', 'Manta', 'Vidro', 'Tapeçaria']);
   assert.equal(os100.etapas[0].atrasado, false);
   assert.equal(os100.etapas[3].dataTermino, '');

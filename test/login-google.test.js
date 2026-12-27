@@ -41,26 +41,30 @@ test('o clique inicia o OAuth do Google com retorno só da própria página', as
   assert.equal(cliente.chamadas.length, 1);
   assert.equal(cliente.chamadas[0].provider, 'google');
   assert.equal(cliente.chamadas[0].options.skipBrowserRedirect, true);
-  assert.equal(cliente.chamadas[0].options.redirectTo, PAGINA);
-  assert.equal(destino, urlGoogle(PAGINA));
+  assert.equal(cliente.chamadas[0].options.redirectTo, 'https://folha-teste.pages.dev/');
+  assert.equal(destino, urlGoogle('https://folha-teste.pages.dev/'));
   assert.equal(lidos.includes('folhazero_v1'), false);
   assert.equal(JSON.stringify(cliente.chamadas).includes('script.google.com'), false);
   assert.equal(JSON.stringify(cliente.chamadas).includes('signUp'), false);
 });
 
-test('a origem publicada não chama o OAuth', async () => {
-  const cliente = clienteCom(() => ({ data: { url: urlGoogle('https://networkinova-jpg.github.io/folha-zero/acesso-teste.html') }, error: null }));
+test('a origem publicada usa um retorno estável', async () => {
+  const raiz = 'https://networkinova-jpg.github.io/folha-zero/';
+  const cliente = clienteCom((args) => ({ data: { url: urlGoogle(args.options.redirectTo) }, error: null }));
   let destino = null;
-  const r = await login.iniciarGoogle(cliente, new URL('https://networkinova-jpg.github.io/folha-zero/acesso-teste.html'), (url) => { destino = url; });
-  assert.equal(r.ok, false);
-  assert.equal(r.motivo, 'origem_producao');
-  assert.equal(cliente.chamadas.length, 0);
-  assert.equal(destino, null);
+  const r = await login.iniciarGoogleProducao(cliente, new URL('https://networkinova-jpg.github.io/folha-zero/admin'), (url) => { destino = url; });
+  assert.equal(r.ok, true);
+  assert.equal(r.redirectTo, raiz);
+  assert.equal(cliente.chamadas[0].options.redirectTo, raiz);
+  assert.equal(destino, urlGoogle(raiz));
+  const worker = login.podeIniciarGoogleProducao(new URL('https://wild-voice-4f08.folha-zero-networkinova.workers.dev/gestao'));
+  assert.equal(worker.ok, true);
+  assert.equal(worker.redirectTo, 'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/');
 });
 
 test('recusa destino fora do projeto e retorno trocado', async () => {
   const location = new URL(PAGINA);
-  const externo = clienteCom(() => ({ data: { url: 'https://evil.example/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(PAGINA) }, error: null }));
+  const externo = clienteCom(() => ({ data: { url: 'https://evil.example/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent('https://folha-teste.pages.dev/') }, error: null }));
   let destino = null;
   const a = await login.iniciarGoogle(externo, location, (url) => { destino = url; });
   assert.equal(a.ok, false);

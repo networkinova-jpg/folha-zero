@@ -35,7 +35,7 @@
     if (item.situacao === 'sessao_expirada') return Object.assign({}, base, { expirada: true, botoes: ['sair'] });
     if (item.situacao === 'erro_temporario' && !item.demonstracao) return Object.assign({}, base, { temporario: true, botoes: ['tentar', 'sair'] });
     if (item.sqlAusente && !item.demonstracao) return Object.assign({}, base, { sqlAusente: true, botoes: ['demo', 'sair'] });
-    if (item.demonstracao || item.papel === 'gerente') {
+    if (item.demonstracao || item.papel === 'gerente' || item.papel === 'gestor' || item.papel === 'equipe' || item.papel === 'lider') {
       return Object.assign({}, base, { painel: true, gerente: true, demonstracao: !!item.demonstracao, sqlAusente: false, botoes: ['sair'] });
     }
     if (!item.sessao) return Object.assign({}, base, { entrada: true, botoes: ['google'] });
@@ -102,7 +102,8 @@
       inicio: base.inicio,
       fim: base.fim,
       agora: base.agora,
-      sla: base.sla
+      sla: base.sla,
+      equipeId: (filtro && filtro.equipe) || ''
     });
     const escolhidos = filtrarCarros(base.carros, filtro);
     const ind = logica().indicadores({
@@ -126,13 +127,39 @@
     const os = Object.keys(porOs).filter((chave) => osVistos[chave]).map((chave) => {
       const card = porOs[chave];
       card.etapas.sort((a, b) => ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo) || String(a.dataInicio).localeCompare(String(b.dataInicio)));
+      let real = 0;
+      let esperado = 0;
+      let comHora = false;
+      card.etapas.forEach((etapa) => {
+        const util = logica().tempoUtil(etapa, base.agora);
+        const prazo = (geral.sla || []).find((item) => item.setor === etapa.grupo);
+        if (util.horas) { real += util.minutos; comHora = true; }
+        if (prazo && prazo.referenciaHoras != null && logica().SETORES.indexOf(etapa.grupo) >= 0) esperado += Math.round(Number(prazo.referenciaHoras) * 60);
+      });
+      card.slaRealMin = comHora ? real : null;
+      card.slaEsperadoMin = esperado;
+      card.slaTexto = !comHora
+        ? 'Sem hora para somar o SLA da OS'
+        : (esperado ? logica().fmtDuracao(real) + ' de ' + logica().fmtDuracao(esperado) : logica().fmtDuracao(real) + '. Esta OS não tem setor com SLA.');
       return card;
+    });
+    const hoje = String(base.agora || '').slice(0, 10);
+    const finalizadosHoje = (base.carros || []).filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
+    const pessoasPorSetor = {};
+    logica().SETORES.forEach((nome) => { pessoasPorSetor[nome] = []; });
+    detalhes.forEach((carro) => {
+      if (carro.dataTermino || !pessoasPorSetor[carro.grupo]) return;
+      const nome = carro.prestadorNome || 'Sem nome';
+      if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
     });
     return {
       ativos: ind.inicio.andamento,
       pausados: ind.inicio.pausasAbertas,
       concluidos: ind.inicio.finalizados,
+      finalizadosHoje: finalizadosHoje,
       foraSla: ind.inicio.foraSla,
+      gargaloDia: ind.inicio.setorMaisParado,
+      pessoasPorSetor: pessoasPorSetor,
       dentro: geral.inicio.dentro,
       perto: geral.inicio.perto,
       mediaGeral: logica().fmtDuracao(geral.inicio.mediaGeralMin),
@@ -260,6 +287,12 @@
           equipeId: 'equipe-montagem', prestadorEmail: 'ana@example.invalid', prestadorNome: 'Ana',
           pausas: [{ motivo: 'Fim de expediente', outro: false, inicio: '2026-11-12T12:00', fim: '2026-11-12T13:00' }],
           valor: 999, observacao: 'nao mostrar'
+        },
+        {
+          os: 'OS-210', veiculo: 'Exemplo hoje', setor: 'Montagem', situacao: 'Finalizado',
+          dataInicio: '2026-11-23', horaInicio: '08:00', dataTermino: '2026-11-23', horaTermino: '11:00',
+          equipeId: 'equipe-montagem', prestadorEmail: 'ana@example.invalid', prestadorNome: 'Ana',
+          pausas: []
         }
       ]
     };
