@@ -6,14 +6,34 @@
   const CHAVE_PADRAO = 'folhazero_gestao_padrao';
   const PROIBIDOS = ['valor', 'ajudante', 'desconto', 'quinzena', 'obs', 'observacao', 'aliquota', 'documento', 'empresa'];
 
+  const MOTIVOS_GESTAO = [
+    'Faltando peça', 'Faltando vidro', 'Problemas elétricos', 'Problemas com vidro',
+    'Aguardando etapa anterior', 'Aguardando vidraceiro', 'Aguardando ajuste da produção',
+    'Impasse na resolução de um problema', 'Fim de expediente', 'Almoço/café'
+  ];
+
+  function pausaParaGestao(pausa) {
+    const bruto = String(pausa && pausa.motivo || '').replace(/\s+/g, ' ').trim();
+    const inicio = pausa && pausa.inicio ? String(pausa.inicio) : '';
+    const fim = pausa && pausa.fim ? String(pausa.fim) : null;
+    if (pausa && pausa.outro) return { motivo: 'Outro', outro: true, inicio: inicio, fim: fim };
+    if (bruto === 'Almoço' || bruto === 'Café' || bruto === 'Almoço/café') {
+      return { motivo: 'Almoço/café', outro: false, inicio: inicio, fim: fim };
+    }
+    if (bruto === 'Falta de peça' || bruto === 'Faltando peça') {
+      return { motivo: 'Faltando peça', outro: false, inicio: inicio, fim: fim };
+    }
+    if (bruto === 'Aguardando aprovação') {
+      return { motivo: 'Aguardando aprovação', outro: true, inicio: inicio, fim: fim };
+    }
+    if (bruto === 'Outro') return { motivo: 'Outro', outro: true, inicio: inicio, fim: fim };
+    if (MOTIVOS_GESTAO.indexOf(bruto) >= 0) return { motivo: bruto, outro: false, inicio: inicio, fim: fim };
+    return { motivo: 'Outro', outro: true, inicio: inicio, fim: fim };
+  }
+
   function fichaEnvio(entry) {
     const e = entry && typeof entry === 'object' ? entry : {};
-    const pausas = Array.isArray(e.pausas) ? e.pausas.map((p) => ({
-      motivo: String(p && p.motivo || ''),
-      outro: !!(p && p.outro),
-      inicio: p && p.inicio ? String(p.inicio) : '',
-      fim: p && p.fim ? String(p.fim) : null
-    })) : [];
+    const pausas = Array.isArray(e.pausas) ? e.pausas.map(pausaParaGestao) : [];
     return {
       origem: String(e.id || ''),
       os: String(e.os || ''),
@@ -109,7 +129,7 @@
 
   const api = {
     CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, PROIBIDOS,
-    fichaEnvio, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
+    fichaEnvio, pausaParaGestao, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
   };
   root.FolhaGestaoSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
