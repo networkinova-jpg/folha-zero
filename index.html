@@ -32,7 +32,8 @@
 .btn-texto { background: none; border: 0; color: var(--pri); font: inherit; font-weight: 700; padding: 8px 0; text-decoration: none; min-height: 44px; }
 #acesso-acoes { display: flex; gap: 16px; flex-wrap: wrap; }
 #conta-avancado summary { cursor: pointer; font-weight: 800; }
-#link-gestao, #link-admin { text-decoration: none; }
+#link-gestao, #link-admin, #dica-instalar-gestao a { text-decoration: none; }
+#dica-instalar-gestao.hidden { display: none; }
 #aviso-licenca { margin: 8px 12px; }
 </style>
 </head>
@@ -187,6 +188,7 @@
       </div>
       <a class="btn primary big" id="link-gestao-topo" href="gestao.html" hidden>Abrir Gestão</a>
       <a class="btn primary big" id="link-admin-topo" href="admin.html" hidden>Painel do Proprietário</a>
+      <p class="hint hidden" id="dica-instalar-gestao">Instale a Gestão no celular. <a href="gestao.html">Abrir a Gestão</a></p>
       <button type="button" class="btn-texto" id="btn-sair-perfil">Sair</button>
     </div>
     <div class="card" id="acesso-card">

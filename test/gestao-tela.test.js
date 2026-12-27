@@ -81,12 +81,14 @@ test('a demonstração mostra setores, pausas e não leva valor', () => {
 });
 
 test('a página da gestão fica fora do app publicado e não desenha valor', () => {
-  ['Entrada', 'Início', 'Por setor', 'Pausas e gargalos', 'SLA', 'Equipes e convites', 'Consentimento', 'Celular ativo', 'Revogar consentimento'].forEach((titulo) => {
+  ['Entrar na Gestão', 'Início', 'Por setor', 'Pausas e gargalos', 'SLA', 'Equipes e convites', 'Precisa de convite', 'Instalar a Gestão no celular'].forEach((titulo) => {
     assert.equal(html.includes(titulo), true, titulo);
   });
   assert.equal(html.includes(tela.ROTULO_EXEMPLO), true);
   assert.equal(html.includes(tela.FRASE_EXPIRADA), true);
   assert.equal(html.includes('Ver demonstração com dados de exemplo'), true);
+  assert.equal(html.includes('manifest-gestao.webmanifest'), true);
+  assert.equal(html.includes('Peça um convite ao gestor da empresa'), true);
   assert.equal(html.includes('Nenhum e-mail é enviado'), true);
   assert.equal(html.includes('folhazero_v1'), false);
   assert.equal(html.includes('innerHTML'), false);

@@ -57,6 +57,41 @@ function selo(status) {
   return el;
 }
 
+function tabelaSimples(caixa, colunas, linhas, vazioTexto) {
+  if (!caixa) return;
+  caixa.replaceChildren();
+  if (!linhas.length) {
+    vazio(caixa, vazioTexto);
+    return;
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'ux-tabela-wrap';
+  const tabela = document.createElement('table');
+  tabela.className = 'ux-tabela';
+  const cab = document.createElement('thead');
+  const trh = document.createElement('tr');
+  colunas.forEach((nome) => {
+    const th = document.createElement('th');
+    th.textContent = nome;
+    trh.appendChild(th);
+  });
+  cab.appendChild(trh);
+  tabela.appendChild(cab);
+  const corpo = document.createElement('tbody');
+  linhas.forEach((valores) => {
+    const tr = document.createElement('tr');
+    valores.forEach((valor) => {
+      const td = document.createElement('td');
+      td.textContent = valor == null ? '' : String(valor);
+      tr.appendChild(td);
+    });
+    corpo.appendChild(tr);
+  });
+  tabela.appendChild(corpo);
+  wrap.appendChild(tabela);
+  caixa.appendChild(wrap);
+}
+
 function vazio(caixa, msg) {
   const p = document.createElement('p');
   p.className = 'empty';
@@ -77,6 +112,7 @@ function aplicarVista(estado) {
   $('st-expirada').classList.toggle('hidden', !v.expirada);
   $('st-temporario').classList.toggle('hidden', !v.temporario);
   $('painel').classList.toggle('hidden', !v.painel);
+  $('painel').classList.toggle('com-menu', !!v.painel);
   R.TELAS.forEach((nome) => {
     const bloco = document.getElementById('tela-' + nome);
     if (!bloco || nome === 'entrada') return;
@@ -174,6 +210,7 @@ async function carregar(supabase) {
   const caixaConvites = $('lista-convites');
   caixaConvites.replaceChildren();
   if (!(convites || []).length) vazio(caixaConvites, 'Nenhum convite ainda. Crie um código e envie você mesmo.');
+  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status', 'Código'], (convites || []).map((item) => [item.email || 'Sem e-mail', item.tipo || '', item.status || '', item.codigo || '']), 'Nenhum convite ainda. Crie um código e envie você mesmo.');
   (convites || []).forEach((item) => {
     const bloco = cartao();
     const topo = document.createElement('div');
@@ -309,6 +346,7 @@ function desenharEmpresas(supabase) {
   caixa.replaceChildren();
   const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome));
   if (!lista.length) vazio(caixa, 'Nenhuma empresa nesta lista.');
+  tabelaSimples($('tabela-empresas'), ['Empresa', 'Status', 'Gestor', 'Licença'], lista.map((item) => [item.nome || 'Sem nome', item.status || '', item.gerente_email || '', item.licenca_validade ? 'até ' + item.licenca_validade : 'sem licença']), 'Nenhuma empresa nesta lista. Cadastre o nome acima.');
   lista.forEach((item) => {
     const bloco = cartao();
     const topo = document.createElement('div');
@@ -360,6 +398,7 @@ function desenharLicencas(supabase) {
   }));
   const tudo = pessoas.concat(empresas);
   if (!tudo.length) vazio(caixa, 'Nenhuma licença para mostrar. Marque o prazo na pessoa ou na empresa.');
+  tabelaSimples($('tabela-licencas'), ['Nome', 'Status', 'Prazo'], tudo.map((item) => [item.titulo || 'Sem nome', item.status || '', item.detalhe || '']), 'Nenhuma licença para mostrar. Marque o prazo na pessoa ou na empresa.');
   tudo.forEach((item) => {
     const bloco = cartao();
     const topo = document.createElement('div');
@@ -456,8 +495,20 @@ function abrirDemoPainel() {
   texto('n-alertas', '4');
   const aviso = $('st-demo-painel');
   if (aviso) aviso.classList.remove('hidden');
-  cacheListas.empresas = [{ id: 'emp-demo', nome: 'Oficina Exemplo', status: 'ativo' }];
+  cacheListas.empresas = [
+    { id: 'emp-demo', nome: 'Oficina Exemplo', status: 'ativo', gerente_email: 'gestor@example.invalid', licenca_validade: '2027-03-31' },
+    { id: 'emp-demo-2', nome: 'Vidro Norte', status: 'ativo', gerente_email: 'norte@example.invalid', licenca_validade: '' }
+  ];
+  cacheListas.avulsos = [{ nome: 'Ana Souza', email: 'ana@example.invalid', licenca_status: 'ativa', licenca_validade: '2027-01-15' }];
+  desenharEmpresas(null);
+  desenharLicencas(null);
   desenharConviteGestor([{ email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }]);
+  const caixaConvites = $('lista-convites');
+  if (caixaConvites) {
+    caixaConvites.replaceChildren();
+    vazio(caixaConvites, 'Nenhum convite ainda. Crie um código e envie você mesmo.');
+  }
+  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status', 'Código'], [['gestor@example.invalid', 'gerente', 'enviado', 'exemplo26']], 'Nenhum convite ainda. Crie um código e envie você mesmo.');
 }
 
 function mostrarCarga(ligada) {

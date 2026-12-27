@@ -40,7 +40,7 @@ test('cada arquivo do service worker já está no site publicado ou entra no pac
     if (!igual) obrigatorios.set(rel, resposta.status === 200 ? 'restaurar' : 'remover');
   }
   const swTexto = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
-  if (!swTexto.includes("const CACHE = 'folha-zero-v26c'")) {
+  if (!swTexto.includes("const CACHE = 'folha-zero-v26d'")) {
     ['acesso.js', 'app.js', 'copia-conta.bundle.js', 'index.html', 'sw.js', 'persistencia.js', 'folha-zero-config.js', 'styles.css'].forEach((nome) => {
       assert.equal(obrigatorios.has(nome), false, nome);
     });
@@ -67,7 +67,7 @@ test('cada arquivo do service worker já está no site publicado ou entra no pac
   fs.mkdirSync(path.dirname(zip), { recursive: true });
   fs.rmSync(zip, { force: true });
   execFileSync('zip', ['-X', '-r', zip, '.'], { cwd: dir });
-  const nomes = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).sort();
+  const nomes = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n').filter((nome) => nome && !nome.endsWith('/')).sort();
   assert.deepEqual(nomes, [...obrigatorios.keys()].sort());
   fs.writeFileSync('/opt/cursor/artifacts/folha-zero-integracao-arquivos.json', JSON.stringify({
     site: SITE,

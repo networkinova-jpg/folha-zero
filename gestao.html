@@ -3,9 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Folha Zero: gestão de produção</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f2b134'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='14' font-family='sans-serif' font-weight='700' fill='%230f3d5e'%3EFZ%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0f5c4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FZ Gestao">
+<title>Folha Zero Gestao</title>
+<link rel="manifest" id="manifest-gestao" href="manifest-gestao.webmanifest">
+<link rel="icon" href="icons/icon-gestao-192.png">
+<link rel="apple-touch-icon" href="icons/icon-gestao-192.png">
 <link rel="stylesheet" href="styles.css">
+<script>
+(function () {
+  var caminho = location.pathname || '';
+  if (caminho === '/gestao' || /\/gestao$/.test(caminho)) {
+    var link = document.getElementById('manifest-gestao');
+    if (link) link.href = 'manifest-gestao-worker.webmanifest';
+  }
+})();
+</script>
 <style>
 body.ux main{max-width:1080px;padding-bottom:32px}
 body.ux .ux-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -51,6 +65,38 @@ body.ux .ux-chips button.ativo{background:var(--pri);color:#fff}
 body.ux .ux-duas{display:grid;gap:8px}
 @media(min-width:800px){body.ux .ux-duas{grid-template-columns:1fr 1fr}}
 body.ux .ux-priv{background:#f4f6f9}
+body.ux .topbar{background:#0f5c4a}
+body.ux .logo{background:#f2b134;color:#0f5c4a}
+#instalar-gestao{margin:0 0 12px}
+#instalar-gestao .btn{margin-top:8px}
+body.gestao-instalada .ux-voltar-txt{display:none}
+.ux-so-pc{display:none}
+.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff}
+.ux-tabela{width:100%;border-collapse:collapse;font-size:14px}
+.ux-tabela th,.ux-tabela td{padding:10px 12px;text-align:left;border-bottom:1px solid #edf0f4;vertical-align:top}
+.ux-tabela th{position:sticky;top:0;background:#f4f7f6;z-index:1}
+.ux-tabela th button{background:none;border:0;font:inherit;font-weight:800;color:var(--pri);cursor:pointer;padding:0;min-height:44px}
+.ux-tabela td.num,.ux-tabela th.num{text-align:right;font-variant-numeric:tabular-nums}
+.ux-tabela tbody tr:nth-child(even){background:#f7faf8}
+.ux-tabela tbody tr:hover{background:#eef6f3}
+@media (min-width:1024px){
+  body.ux main{max-width:1280px;padding:16px 20px 32px}
+  body.ux #painel.com-menu{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+  body.ux #painel.com-menu #st-exemplo{grid-column:1 / -1}
+  body.ux #nav-gerente{position:sticky;top:76px;flex-direction:column;overflow:visible;margin:0}
+  body.ux #nav-gerente .btn{width:100%;justify-content:flex-start}
+  body.ux .ux-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.ux .ux-setor{grid-template-columns:repeat(5,minmax(0,1fr))}
+  body.ux .ux-so-pc{display:block}
+  body.ux .ux-so-celular{display:none}
+  body.ux .ux-setor button:hover,body.ux .ux-nav .btn:hover,body.ux .btn:hover{filter:brightness(.97)}
+  body.ux :focus-visible{outline:2px solid #0f5c4a;outline-offset:2px}
+  body.ux #instalar-gestao{display:none}
+}
+@media (min-width:1280px){
+  body.ux .ux-setor{grid-template-columns:repeat(10,minmax(0,1fr))}
+  body.ux .ux-setor button{min-height:72px;padding:8px;font-size:13px}
+}
 </style>
 </head>
 <body class="ux">
@@ -62,9 +108,14 @@ body.ux .ux-priv{background:#f4f6f9}
   <button type="button" class="btn" id="btn-sair-topo">Sair</button>
 </header>
 <main>
+  <div id="instalar-gestao" class="card">
+    <p class="hint">Instalar a Gestão no celular</p>
+    <button type="button" class="btn ghost big hidden" id="btn-instalar-gestao">Instalar a Gestão no celular</button>
+    <p class="hint" id="instalar-iphone">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+  </div>
   <section id="tela-entrada" class="card ux-centro">
-    <h2>Entrada</h2>
-    <p class="hint">Entre com o Google ou com e-mail e senha. Esta página não lê os valores do celular.</p>
+    <h2>Entrar na Gestão</h2>
+    <p class="hint">Entre com o Google ou com e-mail e senha.</p>
     <p id="st-entrada" class="hint"></p>
     <p id="st-carregando" class="carregando" hidden>Carregando a Gestão...</p>
     <button type="button" class="btn primary big" id="btn-google">Entrar com Google</button>
@@ -103,13 +154,14 @@ body.ux .ux-priv{background:#f4f6f9}
       <span>Exemplo local. Sem mexer no banco.</span>
       <button type="button" class="btn ghost" id="btn-sair-demo">Sair da demonstração</button>
     </div>
-    <div class="ux-nav" id="nav-gerente">
+    <div class="ux-nav" id="nav-gerente" role="navigation" aria-label="Menus da Gestão">
       <button type="button" class="btn ghost" data-tela="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>Início</button>
       <button type="button" class="btn ghost" data-tela="setores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Produção</button>
       <button type="button" class="btn ghost" data-tela="pausas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>Pausas e gargalos</button>
       <button type="button" class="btn ghost" data-tela="sla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/></svg>SLA</button>
       <button type="button" class="btn ghost" data-tela="equipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2"/><path d="M3 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5M14 14.5c2 .3 3.5 1.4 4 3.5"/></svg>Equipes e convites</button>
     </div>
+    <div class="ux-pc-corpo">
     <section id="tela-inicio" class="card hidden">
       <h2>Agora na produção</h2>
       <p id="st-empresa" class="hint"></p>
@@ -140,7 +192,8 @@ body.ux .ux-priv{background:#f4f6f9}
       <select id="filtro-equipe" class="hidden"><option value="">Todas</option></select>
       <select id="filtro-prestador" class="hidden"><option value="">Todos</option></select>
       <div id="lista-setores" class="ux-setor"></div>
-      <div id="lista-carros"></div>
+      <div id="lista-carros" class="ux-so-celular"></div>
+      <div id="tabela-os" class="ux-so-pc"></div>
     </section>
     <section id="tela-pausas" class="card hidden">
       <h2>Pausas e gargalos</h2>
@@ -194,37 +247,41 @@ body.ux .ux-priv{background:#f4f6f9}
     </form>
     <p id="st-dono" class="hint"></p>
   </section>
-  <section id="tela-prestador" class="card hidden">
-      <h2>Minha equipe</h2>
-      <p id="st-prestador" class="hint"></p>
-      <form id="form-codigo">
-        <label>Código do convite<input id="codigo-convite" autocomplete="off"></label>
-        <button type="submit" class="btn primary">Aceitar convite</button>
-      </form>
-      <p id="st-codigo" class="hint"></p>
-      <div class="card" id="cartao-consentimento">
-        <h3>Consentimento</h3>
-        <div class="ux-duas">
-          <div>
-            <h3>A blindadora vê</h3>
-            <p id="st-visto" class="hint"></p>
-          </div>
-          <div class="ux-priv">
-            <h3>Continua só no celular</h3>
-            <p id="st-celular" class="hint"></p>
-          </div>
-        </div>
-        <button type="button" class="btn primary" id="btn-consentir">Concordo em compartilhar</button>
-        <button type="button" class="btn ghost" id="btn-revogar">Revogar consentimento</button>
-        <p id="st-revoga" class="hint"></p>
-      </div>
-      <div class="card" id="cartao-aparelho">
-        <h3>Celular ativo</h3>
-        <p id="st-aparelho" class="hint"></p>
-        <button type="button" class="btn ghost" id="btn-trocar">Continuar neste aparelho</button>
-      </div>
+    <section id="tela-prestador" class="card hidden">
+      <h2>Precisa de convite</h2>
+      <p id="st-prestador" class="hint">Esta área é para o gestor. Peça um convite ao gestor da empresa.</p>
+      <p class="hint">O convite da equipe continua na aba Conta do app.</p>
       <button type="button" class="btn ghost" id="btn-sair-prestador">Sair</button>
+      <div class="hidden">
+        <form id="form-codigo">
+          <label>Código do convite<input id="codigo-convite" autocomplete="off"></label>
+          <button type="submit" class="btn primary">Aceitar convite</button>
+        </form>
+        <p id="st-codigo" class="hint"></p>
+        <div class="card" id="cartao-consentimento">
+          <h3>Consentimento</h3>
+          <div class="ux-duas">
+            <div>
+              <h3>A blindadora vê</h3>
+              <p id="st-visto" class="hint"></p>
+            </div>
+            <div class="ux-priv">
+              <h3>Continua só no celular</h3>
+              <p id="st-celular" class="hint"></p>
+            </div>
+          </div>
+          <button type="button" class="btn primary" id="btn-consentir">Concordo em compartilhar</button>
+          <button type="button" class="btn ghost" id="btn-revogar">Revogar consentimento</button>
+          <p id="st-revoga" class="hint"></p>
+        </div>
+        <div class="card" id="cartao-aparelho">
+          <h3>Celular ativo</h3>
+          <p id="st-aparelho" class="hint"></p>
+          <button type="button" class="btn ghost" id="btn-trocar">Continuar neste aparelho</button>
+        </div>
+      </div>
     </section>
+    </div>
   </div>
 </main>
 <div id="ux-toast" class="toast hidden" role="status"></div>

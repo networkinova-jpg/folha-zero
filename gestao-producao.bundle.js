@@ -22134,6 +22134,7 @@ ${suffix}`;
     $("st-sql").classList.toggle("hidden", !v.sqlAusente);
     $("painel").classList.toggle("hidden", !v.painel);
     $("nav-gerente").classList.toggle("hidden", !v.gerente);
+    $("painel").classList.toggle("com-menu", !!v.gerente);
     $("st-exemplo").classList.toggle("hidden", !v.demonstracao);
     $("tela-prestador").classList.toggle("hidden", !v.prestador);
     if ($("tela-dono")) $("tela-dono").classList.toggle("hidden", !v.dono);
@@ -22212,8 +22213,10 @@ ${suffix}`;
       setores.appendChild(botaoSetor);
     });
     const carros = limpar("lista-carros");
-    if (!painel.os.length) carros.appendChild(paragrafo(filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? "Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor." : "Nenhum carro agora. Quando um prestador lan\xE7ar, ele aparece aqui."));
+    const vazioOs = filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? "Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor." : "Nenhum carro agora. Quando um prestador lan\xE7ar, ele aparece aqui.";
+    if (!painel.os.length) carros.appendChild(paragrafo(vazioOs));
     painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
+    desenharTabelaOs(painel.os, vazioOs);
     desenharEquipesInicio(geral);
     const pausas = limpar("lista-pausas");
     painel.pausas.forEach((item) => {
@@ -22475,6 +22478,78 @@ ${suffix}`;
   function GestoesLogica() {
     return globalThis.FolhaGestaoProducao;
   }
+  var ordemOs = { chave: "os", dir: 1 };
+  function linhaOs(card) {
+    const etapas = card.etapas || [];
+    const atual = etapas.find((etapa) => !etapa.dataTermino) || etapas[etapas.length - 1] || {};
+    const pausas = etapas.reduce((n, etapa) => n + (etapa.pausasOperacao || []).length, 0);
+    return {
+      os: card.os || "Sem OS",
+      veiculo: card.veiculo || "Ve\xEDculo n\xE3o informado",
+      setor: atual.setor || atual.grupo || "",
+      status: atual.situacao || "",
+      inicio: [atual.dataInicio, atual.horaInicioTexto].filter(Boolean).join(" "),
+      tempo: atual.tempo || "",
+      sla: card.slaTexto || "",
+      pausas,
+      slaNum: card.slaRealMin == null ? -1 : card.slaRealMin
+    };
+  }
+  function desenharTabelaOs(lista, vazioTexto) {
+    const caixa = limpar("tabela-os");
+    if (!caixa) return;
+    if (!lista.length) {
+      caixa.appendChild(paragrafo(vazioTexto));
+      return;
+    }
+    const linhas = lista.map(linhaOs).sort((a, b) => {
+      const chave = ordemOs.chave;
+      const va = chave === "pausas" || chave === "sla" ? chave === "sla" ? a.slaNum : a.pausas : String(a[chave] || "");
+      const vb = chave === "pausas" || chave === "sla" ? chave === "sla" ? b.slaNum : b.pausas : String(b[chave] || "");
+      if (va < vb) return -1 * ordemOs.dir;
+      if (va > vb) return 1 * ordemOs.dir;
+      return 0;
+    });
+    const wrap = document.createElement("div");
+    wrap.className = "ux-tabela-wrap";
+    const tabela = document.createElement("table");
+    tabela.className = "ux-tabela";
+    const cab = document.createElement("thead");
+    const trh = document.createElement("tr");
+    [["os", "OS"], ["veiculo", "Ve\xEDculo"], ["setor", "Setor"], ["status", "Status"], ["inicio", "In\xEDcio"], ["tempo", "Tempo \xFAtil"], ["sla", "SLA esperado e real"], ["pausas", "Pausas"]].forEach((par) => {
+      const th = document.createElement("th");
+      if (par[0] === "pausas") th.className = "num";
+      const botao2 = document.createElement("button");
+      botao2.type = "button";
+      botao2.textContent = par[1] + (ordemOs.chave === par[0] ? ordemOs.dir > 0 ? " \u2191" : " \u2193" : "");
+      botao2.addEventListener("click", () => {
+        if (ordemOs.chave === par[0]) ordemOs.dir *= -1;
+        else ordemOs = { chave: par[0], dir: 1 };
+        desenhar();
+      });
+      th.appendChild(botao2);
+      trh.appendChild(th);
+    });
+    cab.appendChild(trh);
+    tabela.appendChild(cab);
+    const corpo = document.createElement("tbody");
+    linhas.forEach((item) => {
+      const tr = document.createElement("tr");
+      [item.os, item.veiculo, item.setor, item.status, item.inicio, item.tempo, item.sla].forEach((valor) => {
+        const td = document.createElement("td");
+        td.textContent = valor;
+        tr.appendChild(td);
+      });
+      const tdP = document.createElement("td");
+      tdP.className = "num";
+      tdP.textContent = String(item.pausas);
+      tr.appendChild(tdP);
+      corpo.appendChild(tr);
+    });
+    tabela.appendChild(corpo);
+    wrap.appendChild(tabela);
+    caixa.appendChild(wrap);
+  }
   function cartaoOs(card) {
     const bloco = document.createElement("article");
     bloco.className = "ux-item";
@@ -22532,12 +22607,7 @@ ${suffix}`;
     return el;
   }
   function pintarPrestador() {
-    texto("st-prestador", dados && dados.empresaNome ? "Empresa: " + dados.empresaNome + ". Status: " + (dados.statusVinculo || "sem v\xEDnculo") : "Voc\xEA ainda n\xE3o tem v\xEDnculo. Aceite um c\xF3digo de convite.");
-    texto("st-visto", T.textoConsentimento(dados && dados.empresaNome));
-    texto("st-celular", "Fica s\xF3 no celular: " + T.SO_CELULAR.join(", ") + ".");
-    texto("st-revoga", T.FRASE_REVOGAR);
-    const aparelho = dados && dados.dispositivo;
-    texto("st-aparelho", aparelho && aparelho.ativo ? "Aparelho ativo: " + (aparelho.rotulo || aparelho.dispositivo_id) : "Nenhum aparelho ativo nesta conta. Este navegador pode assumir a vez.");
+    texto("st-prestador", "Esta \xE1rea \xE9 para o gestor. Pe\xE7a um convite ao gestor da empresa.");
   }
   function entrarDemonstracao() {
     dados = T.exemploLocal();
@@ -22918,5 +22988,34 @@ ${suffix}`;
     if (!r.ok) return tratar(r.tipo);
     texto("st-aparelho", "Este aparelho ficou ativo. O outro deixa de enviar at\xE9 confirmar de novo.");
   });
+  function prepararInstalacao() {
+    const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
+    if (standalone) document.body.classList.add("gestao-instalada");
+    const caixa = $("instalar-gestao");
+    const botao2 = $("btn-instalar-gestao");
+    if (standalone && caixa) caixa.classList.add("hidden");
+    let pedido = null;
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      pedido = ev;
+      if (botao2) botao2.classList.remove("hidden");
+    });
+    if (botao2) botao2.addEventListener("click", async () => {
+      if (!pedido) return;
+      botao2.disabled = true;
+      try {
+        await pedido.prompt();
+      } catch (_) {
+      }
+      pedido = null;
+      botao2.classList.add("hidden");
+      botao2.disabled = false;
+    });
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      navigator.serviceWorker.register("sw.js").catch(() => {
+      });
+    }
+  }
+  prepararInstalacao();
   iniciar();
 })();

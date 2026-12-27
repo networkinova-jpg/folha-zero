@@ -21733,6 +21733,7 @@ ${suffix}`;
     if (linkAdmin) linkAdmin.hidden = !dono;
     if ($("link-gestao-topo")) $("link-gestao-topo").hidden = !(gestor || dono);
     if ($("link-admin-topo")) $("link-admin-topo").hidden = !dono;
+    if ($("dica-instalar-gestao")) $("dica-instalar-gestao").classList.toggle("hidden", !(gestor || dono));
     texto("conta-papel", papelDaConta(dono, gestor));
     caixa.classList.toggle("hidden", !gestor && !dono);
     if (card) card.classList.toggle("hidden", gestor || dono);

@@ -38,6 +38,25 @@ body.ux .ux-mut{background:#e2e8f0;color:#334155}
 body.ux .ux-info{background:#dbeafe;color:#1e40af}
 body.ux .ux-busca{margin-bottom:8px}
 body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
+.ux-so-pc{display:none}
+.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff;margin-top:12px}
+.ux-tabela{width:100%;border-collapse:collapse;font-size:14px}
+.ux-tabela th,.ux-tabela td{padding:10px 12px;text-align:left;border-bottom:1px solid #edf0f4;vertical-align:top}
+.ux-tabela th{position:sticky;top:0;background:#f4f6f9;z-index:1;font-weight:800}
+.ux-tabela td.num,.ux-tabela th.num{text-align:right;font-variant-numeric:tabular-nums}
+.ux-tabela tbody tr:nth-child(even){background:#f8fafc}
+.ux-tabela tbody tr:hover{background:#eef3f8}
+@media (min-width:1024px){
+  body.ux main{max-width:1280px;padding:16px 20px 32px}
+  body.ux #painel.com-menu{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+  body.ux #nav-painel{position:sticky;top:76px;flex-direction:column;overflow:visible;margin:0}
+  body.ux #nav-painel .btn{width:100%;justify-content:flex-start}
+  body.ux .ux-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.ux .ux-so-pc{display:block}
+  body.ux .ux-so-celular{display:none}
+  body.ux .ux-nav .btn:hover,body.ux .btn:hover{filter:brightness(.97)}
+  body.ux :focus-visible{outline:2px solid #0f3d5e;outline-offset:2px}
+}
 </style>
 </head>
 <body class="ux">
@@ -87,7 +106,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
     <button type="button" class="btn ghost" id="btn-tentar">Tentar de novo</button>
   </section>
   <div id="painel" class="hidden">
-    <div class="ux-nav" id="nav-painel">
+    <div class="ux-nav" id="nav-painel" role="navigation" aria-label="Menus do Painel">
       <button type="button" class="btn ghost" data-tela="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>Visão geral</button>
       <button type="button" class="btn ghost" data-tela="pessoas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.5 6-4.5S14.4 16 15 19"/><circle cx="17" cy="9" r="2"/><path d="M16.5 14.5c2.2.3 3.7 1.5 4.5 4"/></svg>Pessoas</button>
       <button type="button" class="btn ghost" data-tela="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Pedidos <b id="c-pedidos">0</b></button>
@@ -96,6 +115,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
       <button type="button" class="btn ghost" data-tela="convites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16v10H4z"/><path d="m4 7 8 6 8-6"/></svg>Convites</button>
       <button type="button" class="btn ghost" data-tela="conta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3"/><path d="M5 19c1-3 3.2-4.5 7-4.5S18 16 19 19"/></svg>Minha conta</button>
     </div>
+    <div class="ux-pc-corpo">
     <section id="tela-inicio" class="hidden">
       <h2>Agora no Folha Zero</h2>
       <p id="st-demo-painel" class="hint hidden">Exemplo local. Sem mexer no banco.</p>
@@ -140,12 +160,14 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         <button type="submit" class="btn primary big">Criar empresa e convite</button>
       </form>
       <p id="st-empresa" class="hint"></p>
-      <div id="lista-empresas"></div>
+      <div id="lista-empresas" class="ux-so-celular"></div>
+      <div id="tabela-empresas" class="ux-so-pc"></div>
     </section>
     <section id="tela-licencas" class="card hidden">
       <h2>Licenças</h2>
       <p class="hint">Ativa, degustação, vencida, suspensa ou revogada. Sem prazo, só carro novo fica bloqueado.</p>
-      <div id="lista-licencas"></div>
+      <div id="lista-licencas" class="ux-so-celular"></div>
+      <div id="tabela-licencas" class="ux-so-pc"></div>
     </section>
     <section id="tela-convites" class="card hidden">
       <h2>Convites</h2>
@@ -156,13 +178,15 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         <button type="submit" class="btn primary big">Criar convite</button>
       </form>
       <p id="st-convite" class="hint"></p>
-      <div id="lista-convites"></div>
+      <div id="lista-convites" class="ux-so-celular"></div>
+      <div id="tabela-convites" class="ux-so-pc"></div>
     </section>
     <section id="tela-conta" class="card hidden">
       <h2>Minha conta</h2>
       <p id="st-conta" class="hint"></p>
       <button type="button" class="btn ghost" id="btn-sair">Sair</button>
     </section>
+    </div>
   </div>
 </main>
 <div id="ux-toast" class="toast hidden" role="status"></div>

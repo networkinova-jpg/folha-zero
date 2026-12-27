@@ -109,6 +109,7 @@ function desenhar() {
   $('st-sql').classList.toggle('hidden', !v.sqlAusente);
   $('painel').classList.toggle('hidden', !v.painel);
   $('nav-gerente').classList.toggle('hidden', !v.gerente);
+  $('painel').classList.toggle('com-menu', !!v.gerente);
   $('st-exemplo').classList.toggle('hidden', !v.demonstracao);
   $('tela-prestador').classList.toggle('hidden', !v.prestador);
   if ($('tela-dono')) $('tela-dono').classList.toggle('hidden', !v.dono);
@@ -189,8 +190,10 @@ function pintarGerente() {
     setores.appendChild(botaoSetor);
   });
   const carros = limpar('lista-carros');
-  if (!painel.os.length) carros.appendChild(paragrafo(filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? 'Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor.' : 'Nenhum carro agora. Quando um prestador lançar, ele aparece aqui.'));
+  const vazioOs = filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? 'Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor.' : 'Nenhum carro agora. Quando um prestador lançar, ele aparece aqui.';
+  if (!painel.os.length) carros.appendChild(paragrafo(vazioOs));
   painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
+  desenharTabelaOs(painel.os, vazioOs);
   desenharEquipesInicio(geral);
   const pausas = limpar('lista-pausas');
   painel.pausas.forEach((item) => {
@@ -434,6 +437,81 @@ function GestoesLogica() {
   return globalThis.FolhaGestaoProducao;
 }
 
+let ordemOs = { chave: 'os', dir: 1 };
+
+function linhaOs(card) {
+  const etapas = card.etapas || [];
+  const atual = etapas.find((etapa) => !etapa.dataTermino) || etapas[etapas.length - 1] || {};
+  const pausas = etapas.reduce((n, etapa) => n + ((etapa.pausasOperacao || []).length), 0);
+  return {
+    os: card.os || 'Sem OS',
+    veiculo: card.veiculo || 'Veículo não informado',
+    setor: atual.setor || atual.grupo || '',
+    status: atual.situacao || '',
+    inicio: [atual.dataInicio, atual.horaInicioTexto].filter(Boolean).join(' '),
+    tempo: atual.tempo || '',
+    sla: card.slaTexto || '',
+    pausas: pausas,
+    slaNum: card.slaRealMin == null ? -1 : card.slaRealMin
+  };
+}
+
+function desenharTabelaOs(lista, vazioTexto) {
+  const caixa = limpar('tabela-os');
+  if (!caixa) return;
+  if (!lista.length) {
+    caixa.appendChild(paragrafo(vazioTexto));
+    return;
+  }
+  const linhas = lista.map(linhaOs).sort((a, b) => {
+    const chave = ordemOs.chave;
+    const va = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? a.slaNum : a.pausas) : String(a[chave] || '');
+    const vb = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? b.slaNum : b.pausas) : String(b[chave] || '');
+    if (va < vb) return -1 * ordemOs.dir;
+    if (va > vb) return 1 * ordemOs.dir;
+    return 0;
+  });
+  const wrap = document.createElement('div');
+  wrap.className = 'ux-tabela-wrap';
+  const tabela = document.createElement('table');
+  tabela.className = 'ux-tabela';
+  const cab = document.createElement('thead');
+  const trh = document.createElement('tr');
+  [['os', 'OS'], ['veiculo', 'Veículo'], ['setor', 'Setor'], ['status', 'Status'], ['inicio', 'Início'], ['tempo', 'Tempo útil'], ['sla', 'SLA esperado e real'], ['pausas', 'Pausas']].forEach((par) => {
+    const th = document.createElement('th');
+    if (par[0] === 'pausas') th.className = 'num';
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.textContent = par[1] + (ordemOs.chave === par[0] ? (ordemOs.dir > 0 ? ' ↑' : ' ↓') : '');
+    botao.addEventListener('click', () => {
+      if (ordemOs.chave === par[0]) ordemOs.dir *= -1;
+      else ordemOs = { chave: par[0], dir: 1 };
+      desenhar();
+    });
+    th.appendChild(botao);
+    trh.appendChild(th);
+  });
+  cab.appendChild(trh);
+  tabela.appendChild(cab);
+  const corpo = document.createElement('tbody');
+  linhas.forEach((item) => {
+    const tr = document.createElement('tr');
+    [item.os, item.veiculo, item.setor, item.status, item.inicio, item.tempo, item.sla].forEach((valor) => {
+      const td = document.createElement('td');
+      td.textContent = valor;
+      tr.appendChild(td);
+    });
+    const tdP = document.createElement('td');
+    tdP.className = 'num';
+    tdP.textContent = String(item.pausas);
+    tr.appendChild(tdP);
+    corpo.appendChild(tr);
+  });
+  tabela.appendChild(corpo);
+  wrap.appendChild(tabela);
+  caixa.appendChild(wrap);
+}
+
 function cartaoOs(card) {
   const bloco = document.createElement('article');
   bloco.className = 'ux-item';
@@ -526,14 +604,7 @@ function seloAlmoco() {
 }
 
 function pintarPrestador() {
-  texto('st-prestador', dados && dados.empresaNome ? 'Empresa: ' + dados.empresaNome + '. Status: ' + (dados.statusVinculo || 'sem vínculo') : 'Você ainda não tem vínculo. Aceite um código de convite.');
-  texto('st-visto', T.textoConsentimento(dados && dados.empresaNome));
-  texto('st-celular', 'Fica só no celular: ' + T.SO_CELULAR.join(', ') + '.');
-  texto('st-revoga', T.FRASE_REVOGAR);
-  const aparelho = dados && dados.dispositivo;
-  texto('st-aparelho', aparelho && aparelho.ativo
-    ? 'Aparelho ativo: ' + (aparelho.rotulo || aparelho.dispositivo_id)
-    : 'Nenhum aparelho ativo nesta conta. Este navegador pode assumir a vez.');
+  texto('st-prestador', 'Esta área é para o gestor. Peça um convite ao gestor da empresa.');
 }
 
 function entrarDemonstracao() {
@@ -839,4 +910,30 @@ $('btn-trocar').addEventListener('click', async () => {
   texto('st-aparelho', 'Este aparelho ficou ativo. O outro deixa de enviar até confirmar de novo.');
 });
 
+function prepararInstalacao() {
+  const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  if (standalone) document.body.classList.add('gestao-instalada');
+  const caixa = $('instalar-gestao');
+  const botao = $('btn-instalar-gestao');
+  if (standalone && caixa) caixa.classList.add('hidden');
+  let pedido = null;
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    pedido = ev;
+    if (botao) botao.classList.remove('hidden');
+  });
+  if (botao) botao.addEventListener('click', async () => {
+    if (!pedido) return;
+    botao.disabled = true;
+    try { await pedido.prompt(); } catch (_) {}
+    pedido = null;
+    botao.classList.add('hidden');
+    botao.disabled = false;
+  });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+prepararInstalacao();
 iniciar();

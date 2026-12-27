@@ -230,7 +230,7 @@ test('o service worker novo não apaga a base e a produção não mistura o test
   assert.equal(sw.includes('folhazero_conta_base'), false);
   assert.equal(sw.includes('localStorage'), false);
   assert.equal(sw.includes('removeItem'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26c'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26d'"), true);
   assert.equal(sw.includes('folha-zero-v25'), false);
   assert.equal(index.includes('FOLHA_ZERO_MODO_TESTE'), false);
   assert.equal(index.includes('btn-backup-variavel'), false);

@@ -250,3 +250,9 @@ details.ux-item summary::-webkit-details-marker,details.card summary::-webkit-de
 .entry.is-fimexp:not(.is-etapa),.mini.is-fimexp:not(.is-etapa){box-shadow:inset 4px 0 0 #6366f1}
 .nums.fora-exp{margin-top:0}.nums.fora-exp b{font-size:18px}
 .pz-mot-fim{border-top:1px dashed #c7d2fe;margin-top:4px}
+
+@media (min-width:1024px){
+  body:not(.ux) main{max-width:480px}
+  body:not(.ux) .tabbar{left:50%;right:auto;width:480px;transform:translateX(-50%)}
+  body:not(.ux) .topbar .brand{max-width:480px;margin:0 auto}
+}
