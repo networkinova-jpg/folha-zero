@@ -163,3 +163,35 @@ test('média real, horas e minutos, e almoço fora do SLA', () => {
   assert.equal(causas[causas.length - 1].motivo === g.FIM || causas[causas.length - 1].motivo === 'Almoço/café', true);
   assert.equal(resultado.gargalos.maisPausa === 'Desmontagem' || resultado.porSetor.find((item) => item.setor === 'Desmontagem').pausaMin === 0, true);
 });
+
+test('a média móvel usa só os 10 últimos finalizados do setor', () => {
+  const carros = [];
+  for (let i = 1; i <= 12; i += 1) {
+    const dia = String(i).padStart(2, '0');
+    carros.push(carro({
+      os: 'OS-' + i,
+      setor: 'Vidro',
+      dataInicio: '2026-11-' + dia,
+      dataTermino: '2026-11-' + dia,
+      horaInicio: '08:00',
+      horaTermino: i <= 2 ? '18:00' : '10:00'
+    }));
+  }
+  const media = g.mediaMovel(carros, 'Vidro');
+  assert.equal(media.n, 10);
+  assert.equal(media.minutos, 120);
+  assert.equal(media.origem, 'media_movel');
+  const poucos = g.mediaMovel(carros.slice(0, 3), 'Vidro');
+  assert.equal(poucos.n, 3);
+  const vazio = g.mediaMovel([], 'Vidro');
+  assert.equal(vazio.origem, 'padrao');
+  assert.equal(vazio.minutos, 480);
+  const manual = g.indicadores({
+    inicio: '2026-11-01', fim: '2026-11-30', agora: AGORA,
+    sla: [{ setor: 'Vidro', prazoHoras: 6, manual: true }],
+    carros: carros
+  }).sla.find((item) => item.setor === 'Vidro');
+  assert.equal(manual.manual, true);
+  assert.equal(manual.origem, 'manual');
+  assert.equal(manual.referenciaHoras, 6);
+});

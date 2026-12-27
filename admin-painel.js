@@ -140,6 +140,7 @@ async function carregar(supabase) {
   texto('n-empresas', resumo.empresas);
   texto('n-vencem', resumo.vencem);
   texto('n-ativas', resumo.pessoas);
+  texto('n-alertas', (Number(resumo.pedidos) || 0) + (Number(resumo.vencem) || 0));
   texto('n-carros', resumo.carros);
   texto('c-pedidos', resumo.pedidos);
   const euR = await chamar('painel_eu');
@@ -389,9 +390,28 @@ async function entrarDeNovo() {
   if (!r.ok) texto('st-expirada-extra', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 }
 
+function demoPainel() {
+  const host = window.location.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return false;
+  return new URLSearchParams(window.location.search).get('demo') === '1';
+}
+
+function abrirDemoPainel() {
+  mostrar('dono');
+  texto('chip-conta', 'Dono');
+  texto('n-ativas', '12');
+  texto('n-vencem', '2');
+  texto('n-empresas', '3');
+  texto('n-alertas', '4');
+  const aviso = $('st-demo-painel');
+  if (aviso) aviso.classList.remove('hidden');
+}
+
 async function iniciar() {
   const aviso = L.erroVisivelNaUrl(window.location.href);
   if (aviso) texto('st-entrada', aviso);
+  if ($('btn-demo-painel')) $('btn-demo-painel').addEventListener('click', abrirDemoPainel);
+  if (demoPainel()) { abrirDemoPainel(); return; }
   const supabase = cliente();
   supabaseAtual = supabase;
   if (!supabase) {

@@ -168,7 +168,8 @@ async function mostrarPapeis(supabase) {
       dono = !!(eu && eu.dono);
     } catch (_) { dono = false; }
   }
-  const gestor = demoConta === 'gestor' || !!(posicao && posicao.papel === 'gerente');
+  const papelPosicao = posicao && posicao.papel;
+  const gestor = demoConta === 'gestor' || papelPosicao === 'gerente' || papelPosicao === 'gestor' || papelPosicao === 'equipe' || papelPosicao === 'lider';
   if (linkGestao) linkGestao.hidden = !gestor;
   if (linkAdmin) linkAdmin.hidden = !dono;
   caixa.classList.toggle('hidden', !gestor && !dono);

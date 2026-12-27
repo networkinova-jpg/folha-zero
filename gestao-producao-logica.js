@@ -163,6 +163,30 @@
     return 'dentro';
   }
 
+  function instanteFim(carro) {
+    return String(carro.dataTermino || '') + 'T' + String(carro.horaTermino || '00:00');
+  }
+
+  function mediaMovel(carros, setor, equipeId) {
+    const grupo = agruparSetor(setor);
+    const lista = (carros || []).map((bruto) => ({ bruto: bruto, carro: fichaPermitida(bruto) })).filter((item) => {
+      if (!item.carro.dataTermino) return false;
+      if (agruparSetor(item.carro.setor) !== grupo) return false;
+      if (equipeId && (item.bruto.equipeId || item.bruto.equipe_id || '') !== equipeId) return false;
+      return tempoUtil(item.carro, instanteFim(item.carro)).horas;
+    }).sort((a, b) => instanteFim(b.carro).localeCompare(instanteFim(a.carro))).slice(0, 10);
+    if (!lista.length) return { minutos: SLA_PADRAO * 60, n: 0, origem: 'padrao' };
+    const soma = lista.reduce((total, item) => total + tempoUtil(item.carro, instanteFim(item.carro)).minutos, 0);
+    return { minutos: Math.round(soma / lista.length), n: lista.length, origem: 'media_movel' };
+  }
+
+  function slaManual(item) {
+    if (!item) return false;
+    if (item.manual === true) return true;
+    const prazo = Number(item.prazoHoras != null ? item.prazoHoras : item.prazo_horas_uteis);
+    return prazo === prazo && prazo !== SLA_PADRAO;
+  }
+
   function indicadores(entrada) {
     const pedido = entrada || {};
     const inicio = pedido.inicio;
@@ -188,22 +212,24 @@
     let mediaMin = 0;
     let mediaN = 0;
     const lista = (pedido.carros || []).filter((carro) => noPeriodo(carro, inicio, fim)).map((bruto) => ({ bruto: bruto, carro: fichaPermitida(bruto) }));
-    const medias = {};
-    lista.forEach((item) => {
-      if (!item.carro.dataTermino) return;
-      const util = tempoUtil(item.carro, agora);
-      if (!util.horas) return;
-      const grupo = agruparSetor(item.carro.setor);
-      if (!medias[grupo]) medias[grupo] = { min: 0, n: 0 };
-      medias[grupo].min += util.minutos;
-      medias[grupo].n += 1;
-    });
+    const manuais = {};
+    (pedido.sla || []).forEach((item) => { manuais[item.setor] = slaManual(item); });
+    const carrosBase = (pedido.carros || []);
     function referencia(grupo) {
       const salvo = prazos[grupo] != null ? prazos[grupo] : (SETORES.indexOf(grupo) >= 0 ? SLA_PADRAO : null);
-      if (medias[grupo] && medias[grupo].n) {
-        return { horas: medias[grupo].min / medias[grupo].n / 60, usouMedia: true, salvo: salvo, mediaMin: Math.round(medias[grupo].min / medias[grupo].n) };
+      const media = mediaMovel(carrosBase, grupo, pedido.equipeId || '');
+      if (manuais[grupo]) {
+        return { horas: salvo, usouMedia: false, manual: true, origem: 'manual', salvo: salvo, mediaMin: media.n ? media.minutos : null, amostra: media.n };
       }
-      return { horas: salvo, usouMedia: false, salvo: salvo, mediaMin: null };
+      return {
+        horas: media.minutos / 60,
+        usouMedia: media.origem === 'media_movel',
+        manual: false,
+        origem: media.origem,
+        salvo: salvo,
+        mediaMin: media.n ? media.minutos : null,
+        amostra: media.n
+      };
     }
     lista.forEach((item) => {
       const bruto = item.bruto;
@@ -305,6 +331,9 @@
           prazoHoras: prazos[nome],
           referenciaHoras: ref.horas,
           usouMedia: ref.usouMedia,
+          manual: !!ref.manual,
+          origem: ref.origem,
+          amostra: ref.amostra || 0,
           mediaRealMin: ref.mediaMin,
           dentro: setores[nome].dentro,
           perto: setores[nome].perto,
@@ -317,7 +346,7 @@
   const api = {
     SETORES, OUTROS, MOTIVOS, FIM, ALMOCO, SLA_PADRAO, CAMPOS, PROIBIDOS,
     agruparSetor, fichaPermitida, consentir, revogar, decidirDispositivo, tempoUtil, indicadores,
-    fmtDuracao, prazoDecimal, partesPrazo, tipoFora
+    mediaMovel, slaManual, fmtDuracao, prazoDecimal, partesPrazo, tipoFora
   };
   root.FolhaGestaoProducao = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

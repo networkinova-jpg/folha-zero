@@ -61,7 +61,7 @@ test('INOVA não entra na lista real e os contadores são só números', () => {
 });
 
 test('a página do painel fica fora do app publicado', () => {
-  ['Entrada', 'Início', 'Pedidos', 'Pessoas avulsas', 'Empresas', 'Convites', 'Minha conta'].forEach((titulo) => {
+  ['Entrada', 'Agora no Folha Zero', 'Pedidos', 'Pessoas avulsas', 'Empresas', 'Convites', 'Minha conta'].forEach((titulo) => {
     assert.equal(html.includes(titulo), true, titulo);
   });
   assert.equal(html.includes(logica.FRASE_RECUSA), true);
@@ -75,13 +75,15 @@ test('a página do painel fica fora do app publicado', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   assert.equal(index.includes('admin.html'), true);
   assert.equal(sw.includes('admin.html'), true);
-  assert.equal(html.includes('Pessoas ativas'), true);
+  assert.equal(html.includes('Usuários ativos'), true);
+  assert.equal(html.includes('Licenças a vencer'), true);
+  assert.equal(html.includes('Empresas ativas'), true);
   assert.equal(html.includes('Entraram ou fizeram backup em 30 dias'), true);
-  assert.equal(html.includes('Carros lançados'), true);
-  assert.equal(html.includes('Somando os backups na nuvem'), true);
+  assert.equal(html.includes('Alertas'), true);
+  assert.equal(html.includes('Os detalhes ficam nos menus'), true);
   assert.equal(html.includes('Pessoas cadastradas'), true);
   assert.equal(html.includes('<small style="display:block">Entraram ou fizeram backup em 30 dias</small>'), true);
-  assert.equal(html.includes('<small style="display:block">Somando os backups na nuvem</small>'), true);
+  assert.equal(html.includes('<small style="display:block">Nos próximos 7 dias</small>'), true);
   assert.equal(html.includes(logica.FRASE_EXPIRADA), true);
   assert.equal(html.includes(logica.FRASE_TEMPORARIO), true);
   assert.equal(html.includes('Entrar de novo'), true);
@@ -108,7 +110,7 @@ test('a página do painel fica fora do app publicado', () => {
   const { JSDOM } = require('jsdom');
   const cartoes = new JSDOM(html);
   const dicas = [...cartoes.window.document.querySelectorAll('.num small')].map((el) => el.textContent);
-  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias', 'Somando os backups na nuvem']);
+  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias']);
   assert.equal(cartoes.window.getComputedStyle(cartoes.window.document.querySelector('.num small')).display, 'block');
   const dom = new JSDOM('<div id="lista"></div>');
   const nome = dom.window.document.createElement('b');

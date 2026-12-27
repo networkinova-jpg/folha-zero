@@ -13,6 +13,7 @@ const CHAVE_APARELHO = 'folhazero_teste_dispositivo';
 
 let supabaseAtual = null;
 let estado = { sessao: false, situacao: '', papel: 'nenhum', demonstracao: false, sqlAusente: false };
+const slaManual = {};
 let telaAtual = 'inicio';
 let dados = null;
 let filtro = { equipe: '', prestador: '', setor: '', situacao: '', busca: '' };
@@ -118,7 +119,7 @@ function desenhar() {
     el.classList.toggle('primary', el.getAttribute('data-tela') === telaAtual);
   });
   texto('chip-modo', estado.demonstracao ? 'Demonstração local' : 'Ao vivo');
-  texto('chip-papel', v.gerente ? 'Gerente' : (v.prestador ? 'Prestador' : ''));
+  texto('chip-papel', v.gerente ? 'Gestor' : (v.prestador ? 'Prestador' : ''));
   if (v.gerente && dados) pintarGerente();
   if (v.prestador) pintarPrestador();
 }
@@ -139,16 +140,34 @@ function pintarGerente() {
   texto('n-ativos', geral.ativos);
   texto('n-pausados', geral.pausados);
   texto('n-concluidos', geral.concluidos);
+  texto('n-hoje', geral.finalizadosHoje);
   texto('n-fora', geral.foraSla);
   texto('n-dentro', geral.dentro);
   texto('n-perto', geral.perto);
   texto('n-media', geral.mediaGeral);
+  const setoresInicio = limpar('lista-setores-inicio');
+  if (setoresInicio) {
+    geral.porSetor.filter((item) => item.setor !== 'Outros' || item.andamento || item.finalizados).forEach((item) => {
+      const botaoSetor = document.createElement('button');
+      botaoSetor.type = 'button';
+      if (item.atrasado) botaoSetor.className = 'alerta';
+      const nome = document.createElement('span');
+      nome.textContent = item.setor;
+      const extra = document.createElement('small');
+      const pessoas = (geral.pessoasPorSetor && geral.pessoasPorSetor[item.setor]) || [];
+      extra.textContent = item.andamento + ' agora' + (pessoas.length ? '. ' + pessoas.join(', ') : '. Ninguém neste setor');
+      botaoSetor.appendChild(nome);
+      botaoSetor.appendChild(extra);
+      botaoSetor.addEventListener('click', () => {
+        filtro.setor = item.setor;
+        telaAtual = 'setores';
+        desenhar();
+      });
+      setoresInicio.appendChild(botaoSetor);
+    });
+  }
   const gargalos = limpar('lista-gargalos');
-  [
-    'Mais carros aguardando etapa anterior: ' + painel.gargalos[0],
-    'Maior tempo útil: ' + painel.gargalos[1],
-    'Mais tempo de pausa: ' + painel.gargalos[2]
-  ].forEach((linha) => gargalos.appendChild(paragrafo(linha)));
+  gargalos.appendChild(paragrafo('O setor mais parado agora é ' + (geral.gargaloDia || 'sem setor') + '.'));
   preencherFiltros();
   desenharChips();
   const setores = limpar('lista-setores');
@@ -364,9 +383,9 @@ function blocoSla(item) {
   bloco.appendChild(rotulo);
   const media = document.createElement('p');
   media.className = 'hint';
-  media.textContent = item.mediaRealMin != null
-    ? 'Média real dos finalizados: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + '. Referência em uso: ' + GestoesLogica().fmtDuracao(item.referenciaHoras * 60) + '.'
-    : 'Ainda sem finalizados. Referência em uso: ' + GestoesLogica().fmtDuracao((item.prazoHoras || 8) * 60) + '.';
+  const origem = item.manual ? 'manual' : (item.usouMedia ? 'média móvel' : 'padrão 8h');
+  media.textContent = 'SLA em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
+    + (item.mediaRealMin != null ? ' Média móvel: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
   bloco.appendChild(media);
   const campos = document.createElement('div');
   campos.className = 'ux-par';
@@ -416,6 +435,7 @@ function cartaoOs(card) {
   const veiculo = document.createElement('p');
   veiculo.textContent = card.veiculo || 'Veículo não informado';
   bloco.appendChild(veiculo);
+  bloco.appendChild(paragrafo('SLA da OS: ' + (card.slaTexto || 'sem cálculo')));
   (card.etapas || []).forEach((etapa) => bloco.appendChild(linhaEtapa(etapa)));
   return bloco;
 }
@@ -522,7 +542,7 @@ async function salvarSla(setor, horas, minutos) {
   const prazo = GestoesLogica().prazoDecimal(horas, minutos == null ? 0 : minutos);
   if (prazo == null) { texto('st-empresa', 'Informe horas e minutos válidos.'); return; }
   if (estado.demonstracao) {
-    dados.sla = dados.sla.map((item) => item.setor === setor ? { setor: setor, prazoHoras: prazo } : item);
+    dados.sla = dados.sla.map((item) => item.setor === setor ? { setor: setor, prazoHoras: prazo, manual: true } : item);
     texto('st-empresa', T.ROTULO_EXEMPLO);
     desenhar();
     return;
@@ -531,6 +551,7 @@ async function salvarSla(setor, horas, minutos) {
   if (!supabase || !estado.empresaId) return;
   const r = await criarChamada(supabase)('gestao_sla_definir', { p_empresa: estado.empresaId, p_setor: setor, p_horas: prazo });
   if (!r.ok) return tratar(r.tipo);
+  slaManual[setor] = true;
   await carregarGerente();
 }
 
@@ -580,7 +601,7 @@ async function carregarGerente() {
     agora: periodo.agora,
     carros: carros.data || [],
     vinculos: vinculos.data || [],
-    sla: sla.data || [],
+    sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
     equipes: [],
     convites: []
   };
@@ -612,7 +633,7 @@ async function conferir() {
   estado.papel = posicao.data.papel || 'nenhum';
   estado.empresaId = posicao.data.empresa_id || null;
   estado.empresaNome = posicao.data.empresa_nome || '';
-  if (estado.papel === 'gerente') await carregarGerente();
+  if (estado.papel === 'gerente' || estado.papel === 'gestor' || estado.papel === 'equipe' || estado.papel === 'lider') await carregarGerente();
   else await carregarPrestador(posicao.data);
 }
 
