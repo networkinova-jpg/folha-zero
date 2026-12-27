@@ -16,7 +16,12 @@
 .tabbar{overflow-x:auto}
 .tabbar button{min-width:64px;font-size:11px}
 #conta-papeis .btn{display:inline-flex;margin:6px 6px 0 0}
+#conta-papeis .btn[hidden], #gestao-card.hidden, #gestao-mais.hidden, #btn-gestao-aceitar.hidden, #btn-gestao-aparelho.hidden, #btn-gestao-revogar.hidden { display: none; }
 #gestao-carros label { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+#gestao-mais { margin-top: 12px; }
+#gestao-mais summary { cursor: pointer; font-weight: 700; }
+#gestao-funil .btn { margin-top: 8px; }
+#view-conta .card { scroll-margin-top: 72px; }
 #aviso-licenca { margin: 8px 12px; }
 </style>
 </head>
@@ -197,16 +202,6 @@
     </div>
   </section>
 
-  <section id="view-impostos" class="view">
-    <div class="card">
-      <h2>Impostos</h2>
-      <p class="hint">Uma alíquota só, porque o imposto incide sobre o CNPJ do prestador e vale para todas as empresas. O app calcula o imposto sobre o bruto da quinzena. Deixe vazio se não tem imposto.</p>
-      <label>Alíquota (%)<input type="text" id="s-aliquota-unica" inputmode="decimal" autocomplete="off" placeholder="0"></label>
-      <button type="button" class="btn primary" id="btn-salvar-aliq">Salvar alíquota</button>
-      <p class="hint" id="s-aliquota-historico"></p>
-    </div>
-  </section>
-
   <section id="view-conta" class="view">
     <div class="card" id="acesso-card">
       <h2>Conta e acesso</h2>
@@ -226,17 +221,27 @@
       </div>
     </div>
     <div class="card" id="gestao-card">
-      <h2>Carros da empresa</h2>
-      <p class="hint">Se você presta serviço para uma empresa, aceite o convite e marque cada carro. A empresa vê OS, veículo, setor, situação, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observação pessoal ficam no celular.</p>
+      <h2>Participar de uma equipe</h2>
+      <div id="gestao-funil"></div>
       <p class="hint" id="gestao-status"></p>
-      <label>Código do convite<input id="gestao-codigo" autocomplete="off"></label>
-      <div class="actions">
-        <button type="button" class="btn primary" id="btn-gestao-aceitar">Aceitar convite</button>
-        <button type="button" class="btn primary" id="btn-gestao-consentir">Concordo em compartilhar</button>
-        <button type="button" class="btn ghost" id="btn-gestao-aparelho">Continuar neste aparelho</button>
-        <button type="button" class="btn ghost" id="btn-gestao-revogar">Revogar consentimento</button>
-      </div>
-      <div id="gestao-carros"></div>
+      <details id="gestao-mais" class="hidden">
+        <summary>Mais opções</summary>
+        <label>Código do convite<input id="gestao-codigo" autocomplete="off"></label>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="btn-gestao-aceitar">Usar este código</button>
+          <button type="button" class="btn ghost" id="btn-gestao-aparelho">Continuar neste aparelho</button>
+          <button type="button" class="btn ghost" id="btn-gestao-revogar">Revogar consentimento</button>
+        </div>
+        <p class="hint">Depois de aceitar, os carros entram no compartilhamento. Desmarque um carro se a empresa não deve vê-lo.</p>
+        <div id="gestao-carros"></div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Impostos</h2>
+      <p class="hint">Uma alíquota só, porque o imposto incide sobre o CNPJ do prestador e vale para todas as empresas. O app calcula o imposto sobre o bruto da quinzena. Deixe vazio se não tem imposto.</p>
+      <label>Alíquota (%)<input type="text" id="s-aliquota-unica" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+      <button type="button" class="btn primary" id="btn-salvar-aliq">Salvar alíquota</button>
+      <p class="hint" id="s-aliquota-historico"></p>
     </div>
     <div class="card">
       <h2>Backup na conta</h2>
@@ -284,7 +289,6 @@
   <button data-view="lista"><span class="ic">☰</span>Lista</button>
   <button data-view="folha"><span class="ic">⎙</span>Folha</button>
   <button data-view="ajustes"><span class="ic">▤</span>Empresas</button>
-  <button data-view="impostos"><span class="ic">%</span>Impostos</button>
   <button data-view="conta"><span class="ic">☺</span>Conta</button>
   <button data-view="relatorios"><span class="ic">▥</span>Relatórios</button>
 </nav>

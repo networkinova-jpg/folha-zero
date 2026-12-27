@@ -319,8 +319,7 @@ function render(view = currentView()) {
   if (view === 'lista') renderLista();
   if (view === 'folha') renderFolha();
   if (view === 'ajustes') renderAjustes();
-  if (view === 'impostos') renderImpostos();
-  if (view === 'conta') renderAjustes();
+  if (view === 'conta') { renderAjustes(); renderImpostos(); }
   if (view === 'lancar') atualizaValorPadraoBtn();
   if (view === 'relatorios') { if (RSUB === 'mes') renderRelMes(); else renderRelatorios(); }
 }

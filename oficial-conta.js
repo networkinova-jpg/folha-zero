@@ -11,6 +11,10 @@ const Lic = globalThis.FolhaLicencaOficial;
 const Sync = globalThis.FolhaGestaoSync;
 const $ = (id) => document.getElementById(id);
 
+function esc(valor) {
+  return String(valor == null ? '' : valor).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function texto(id, valor) {
   const el = $(id);
   if (el) el.textContent = valor == null ? '' : String(valor);
@@ -117,6 +121,14 @@ async function entrarGoogle() {
 }
 
 let posicao = null;
+let convite = null;
+let demoConta = '';
+
+function demoLocal() {
+  const host = window.location.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return '';
+  return new URLSearchParams(window.location.search).get('demo-conta') || '';
+}
 
 async function rpc(supabase, nome, args) {
   const { data, error } = await supabase.rpc(nome, args || {});
@@ -132,6 +144,11 @@ async function carregarPosicao(supabase) {
     texto('gestao-status', 'Não foi possível ler o vínculo agora. Os lançamentos continuam neste aparelho.');
     return;
   }
+  try {
+    convite = await rpc(supabase, 'gestao_meu_convite');
+  } catch (_) {
+    convite = null;
+  }
   desenharGestao();
   await mostrarPapeis(supabase);
 }
@@ -140,59 +157,99 @@ async function mostrarPapeis(supabase) {
   const caixa = $('conta-papeis');
   const linkGestao = $('link-gestao');
   const linkAdmin = $('link-admin');
+  const card = $('gestao-card');
   if (!caixa) return;
   let dono = false;
-  try {
-    const eu = await rpc(supabase, 'painel_eu');
-    dono = !!(eu && eu.dono);
-  } catch (_) { dono = false; }
-  const gestor = !!(posicao && posicao.papel === 'gerente');
+  if (demoConta === 'gestor') dono = false;
+  else if (demoConta === 'prestador' || demoConta === 'convite' || demoConta === 'aceito' || demoConta === 'vazio') dono = false;
+  else {
+    try {
+      const eu = await rpc(supabase, 'painel_eu');
+      dono = !!(eu && eu.dono);
+    } catch (_) { dono = false; }
+  }
+  const gestor = demoConta === 'gestor' || !!(posicao && posicao.papel === 'gerente');
   if (linkGestao) linkGestao.hidden = !gestor;
   if (linkAdmin) linkAdmin.hidden = !dono;
   caixa.classList.toggle('hidden', !gestor && !dono);
+  if (card) card.classList.toggle('hidden', gestor || dono);
   if (dono && gestor) texto('conta-papel-texto', 'Você é o proprietário e também gere uma empresa.');
   else if (dono) texto('conta-papel-texto', 'Você é o proprietário. O painel fica disponível abaixo.');
-  else if (gestor) texto('conta-papel-texto', 'Você gere ' + (posicao.empresa_nome || 'uma empresa') + '. A Gestão fica disponível abaixo.');
-  else texto('conta-papel-texto', 'Você entrou como prestador. O app continua o mesmo.');
+  else if (gestor) texto('conta-papel-texto', 'Você gere ' + ((posicao && posicao.empresa_nome) || 'uma empresa') + '. A Gestão fica disponível abaixo.');
+  else texto('conta-papel-texto', '');
+}
+
+function termosHtml() {
+  return '<details><summary>Ler os termos</summary>'
+    + '<p class="hint">A empresa vê OS, veículo, setor, situação, datas, horas e pausas.</p>'
+    + '<p class="hint">Valor, ajudante, desconto, quinzena e observação pessoal nunca saem do celular.</p>'
+    + '</details>';
 }
 
 function desenharGestao() {
+  const funil = $('gestao-funil');
   const box = $('gestao-carros');
-  if (!box) return;
+  const mais = $('gestao-mais');
+  if (!funil || !box) return;
+  funil.replaceChildren();
   box.replaceChildren();
-  if (!posicao || posicao.papel === 'nenhum') {
-    texto('gestao-status', 'Sem vínculo. Aceite o código do convite com o e-mail da conta. Só uma empresa fica ativa.');
+  if (mais) mais.classList.add('hidden');
+  ['btn-gestao-aparelho', 'btn-gestao-revogar'].forEach((id) => { if ($(id)) $(id).classList.add('hidden'); });
+  const papel = posicao && posicao.papel;
+  if (papel === 'gerente') {
+    texto('gestao-status', '');
     return;
   }
-  if (posicao.papel === 'gerente') {
-    texto('gestao-status', 'Esta conta é gerente de ' + (posicao.empresa_nome || 'sua empresa') + '. Abra a Gestão para ver a produção.');
+  const pendente = (convite && convite.pendente) || (posicao && posicao.status === 'pendente_consentimento');
+  if (pendente) {
+    const equipe = (convite && convite.equipe_nome) || (posicao && posicao.equipe_nome) || 'da empresa';
+    const empresa = (convite && convite.empresa_nome) || (posicao && posicao.empresa_nome) || 'a empresa';
+    funil.innerHTML = '<p>Você foi convidado para participar da equipe ' + esc(equipe) + ' da empresa ' + esc(empresa) + '.</p>'
+      + termosHtml()
+      + '<button type="button" class="btn primary" id="btn-gestao-aceitar-termos">Aceito e concordo com os termos</button>';
+    const botao = $('btn-gestao-aceitar-termos');
+    if (botao) botao.addEventListener('click', aceitarEConcordar);
+    texto('gestao-status', '');
     return;
   }
-  if (posicao.status === 'pendente_consentimento') {
-    texto('gestao-status', 'Convite aceito. Confirme o consentimento para a empresa ' + (posicao.empresa_nome || '') + '.');
-    return;
-  }
-  if (posicao.status !== 'ativo') {
-    texto('gestao-status', 'O vínculo não está ativo. Nada foi apagado neste celular.');
-    return;
-  }
-  texto('gestao-status', 'Vínculo ativo com ' + (posicao.empresa_nome || 'a empresa') + '. Marque cada carro que a empresa pode ver.');
-  const mapa = Sync.escolhas(localStorage);
-  lerLancamentos().forEach((entry) => {
-    const linha = document.createElement('label');
-    linha.className = 'hint';
-    const caixa = document.createElement('input');
-    caixa.type = 'checkbox';
-    caixa.checked = !!mapa[entry.id];
-    caixa.addEventListener('change', () => {
-      Sync.marcar(localStorage, entry.id, caixa.checked);
-      if (caixa.checked) Sync.enfileirar(localStorage, [entry.id]);
-      enviarFila();
+  if (posicao && posicao.papel === 'prestador' && posicao.status === 'ativo') {
+    const equipe = posicao.equipe_nome || 'sua equipe';
+    funil.innerHTML = '<p>Equipe atual: ' + esc(equipe) + ' da empresa ' + esc(posicao.empresa_nome || '') + '.</p>';
+    if (mais) mais.classList.remove('hidden');
+    ['btn-gestao-aparelho', 'btn-gestao-revogar'].forEach((id) => { if ($(id)) $(id).classList.remove('hidden'); });
+    if ($('btn-gestao-aceitar')) $('btn-gestao-aceitar').classList.add('hidden');
+    if ($('gestao-codigo') && $('gestao-codigo').parentElement) $('gestao-codigo').parentElement.classList.add('hidden');
+    Sync.compartilharNovos(localStorage, lerLancamentos());
+    const mapa = Sync.escolhas(localStorage);
+    lerLancamentos().forEach((entry) => {
+      const linha = document.createElement('label');
+      linha.className = 'hint';
+      const caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.checked = mapa[entry.id] === true;
+      caixa.addEventListener('change', () => {
+        Sync.marcar(localStorage, entry.id, caixa.checked);
+        if (caixa.checked) Sync.enfileirar(localStorage, [entry.id]);
+        else Sync.tirarDaFila(localStorage, entry.id);
+        enviarFila();
+      });
+      linha.appendChild(caixa);
+      linha.appendChild(document.createTextNode(' Compartilhar OS ' + (entry.os || '') + ' · ' + (entry.veiculo || '')));
+      box.appendChild(linha);
     });
-    linha.appendChild(caixa);
-    linha.appendChild(document.createTextNode(' OS ' + (entry.os || '') + ' · ' + (entry.veiculo || '') + ' · ' + (entry.setor || '')));
-    box.appendChild(linha);
-  });
+    if (!$('gestao-status') || !$('gestao-status').textContent) {
+      texto('gestao-status', 'Os carros compartilhados estão em dia.');
+    }
+    return;
+  }
+  const semConta = !demoConta && !posicao;
+  funil.innerHTML = semConta
+    ? '<p class="hint">Entre na conta para ver se há um convite. O gestor convida pelo e-mail.</p>'
+    : '<p class="hint">Nenhum convite agora. O gestor convida pelo e-mail da sua conta.</p>';
+  if (mais) mais.classList.remove('hidden');
+  if ($('btn-gestao-aceitar')) $('btn-gestao-aceitar').classList.remove('hidden');
+  if ($('gestao-codigo') && $('gestao-codigo').parentElement) $('gestao-codigo').parentElement.classList.remove('hidden');
+  texto('gestao-status', '');
 }
 
 async function aceitarConvite() {
@@ -200,10 +257,32 @@ async function aceitarConvite() {
   if (!supabase) return;
   try {
     await rpc(supabase, 'gestao_aceitar_convite', { p_codigo: ($('gestao-codigo') && $('gestao-codigo').value || '').trim() });
-    texto('gestao-status', 'Convite aceito. Agora confirme o consentimento.');
     await carregarPosicao(supabase);
   } catch (erro) {
     texto('gestao-status', 'Não foi possível aceitar o convite. Confira o código e o e-mail da conta.');
+  }
+}
+
+async function aceitarEConcordar() {
+  if (demoConta) {
+    posicao = { papel: 'prestador', status: 'ativo', empresa_nome: 'Oficina Exemplo', equipe_nome: 'Tapeçaria' };
+    convite = null;
+    Sync.definirPadrao(localStorage, true);
+    desenharGestao();
+    texto('gestao-status', 'Equipe ativa. Os carros compartilhados estão em dia.');
+    return;
+  }
+  const supabase = cliente();
+  if (!supabase) return;
+  try {
+    if (!posicao || posicao.status !== 'pendente_consentimento') {
+      const codigo = (convite && convite.codigo) || ($('gestao-codigo') && $('gestao-codigo').value) || '';
+      await rpc(supabase, 'gestao_aceitar_convite', { p_codigo: String(codigo).trim() });
+      posicao = await rpc(supabase, 'gestao_minha_posicao');
+    }
+    await consentir();
+  } catch (_) {
+    texto('gestao-status', 'Não foi possível aceitar o convite. Confira o e-mail da conta.');
   }
 }
 
@@ -213,8 +292,12 @@ async function consentir() {
   const frase = 'A empresa ' + (posicao.empresa_nome || '') + ' passa a ver OS, veículo, setor, situação, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observação pessoal ficam só no celular.';
   try {
     await rpc(supabase, 'gestao_consentir', { p_vinculo: posicao.vinculo, p_texto: frase, p_confirma: true });
+    Sync.definirPadrao(localStorage, true);
+    Sync.compartilharNovos(localStorage, lerLancamentos());
+    Sync.enfileirar(localStorage, Sync.idsCompartilhados(localStorage, lerLancamentos()));
     await abrirAparelho(supabase, false);
     await carregarPosicao(supabase);
+    await enviarFila();
   } catch (_) {
     texto('gestao-status', 'O consentimento não foi gravado. Nada mudou nos lançamentos.');
   }
@@ -292,6 +375,7 @@ async function enviarFila() {
 }
 
 function aoGravar() {
+  Sync.compartilharNovos(localStorage, lerLancamentos());
   const ids = Sync.idsCompartilhados(localStorage, lerLancamentos());
   if (ids.length) Sync.enfileirar(localStorage, ids);
   enviarFila();
@@ -312,6 +396,27 @@ function desenharLogin() {
     + '<button type="submit" class="btn primary" data-acesso="email">Entrar com e-mail</button>'
     + '<button type="button" class="btn ghost" data-acesso="google">Entrar com Google</button>'
     + '</form><p class="hint" id="acesso-msg"></p>';
+}
+
+function aplicarDemo() {
+  demoConta = demoLocal();
+  if (!demoConta) return false;
+  if (demoConta === 'gestor') {
+    posicao = { papel: 'gerente', empresa_nome: 'Oficina Exemplo' };
+    convite = null;
+  } else if (demoConta === 'aceito') {
+    posicao = { papel: 'prestador', status: 'ativo', empresa_nome: 'Oficina Exemplo', equipe_nome: 'Tapeçaria' };
+    convite = null;
+  } else if (demoConta === 'convite') {
+    posicao = { papel: 'nenhum' };
+    convite = { pendente: true, codigo: 'demo', equipe_nome: 'Tapeçaria', empresa_nome: 'Oficina Exemplo' };
+  } else {
+    posicao = { papel: 'nenhum' };
+    convite = null;
+  }
+  desenharGestao();
+  mostrarPapeis(null);
+  return true;
 }
 
 async function iniciar() {
@@ -356,8 +461,11 @@ async function iniciar() {
   });
   window.addEventListener('folha-conta-gravou', aoGravar);
   window.addEventListener('online', () => enviarFila());
-  if (!supabase) return;
-  const sessao = await sessaoAtual(supabase);
+  if (aplicarDemo()) return;
+  if (!supabase) { desenharGestao(); return; }
+  const sessaoAntes = await sessaoAtual(supabase);
+  if (!sessaoAntes) desenharGestao();
+  const sessao = sessaoAntes;
   if (sessao) {
     const volta = L.destinoDaVolta(window.location);
     if (volta) { window.location.replace(volta); return; }
