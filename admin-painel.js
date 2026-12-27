@@ -269,20 +269,17 @@ function rotuloConvite(status) {
   return status || 'sem status';
 }
 
+function nomeEmpresaChave(nome) {
+  return String(nome || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function empresaPeloNome(nome) {
+  const chave = nomeEmpresaChave(nome);
+  return (cacheListas.empresas || []).find((item) => nomeEmpresaChave(item.nome) === chave) || null;
+}
+
 function desenharConviteGestor(convites) {
-  const select = $('gestor-empresa');
   const lista = $('lista-gestor');
-  if (select) {
-    const atual = select.value;
-    select.replaceChildren();
-    (cacheListas.empresas || []).filter((item) => R.empresaAceita(item.nome)).forEach((item) => {
-      const opcao = document.createElement('option');
-      opcao.value = item.id;
-      opcao.textContent = item.nome || 'Sem nome';
-      select.appendChild(opcao);
-    });
-    if (atual) select.value = atual;
-  }
   if (!lista) return;
   lista.replaceChildren();
   const gestores = (convites || []).filter((item) => item.tipo === 'gerente');
@@ -503,13 +500,22 @@ if ($('form-gestor')) $('form-gestor').addEventListener('submit', async (ev) => 
   }
   const supabase = supabaseAtual;
   if (!supabase) return;
-  const empresa = $('gestor-empresa') && $('gestor-empresa').value;
-  if (!empresa) { texto('st-gestor', 'Escolha a empresa do gestor.'); return; }
-  const criado = await criarChamada(supabase)('painel_criar_convite', {
-    p_email: $('gestor-email').value,
-    p_tipo: 'gerente',
-    p_empresa: empresa
-  });
+  const nome = ($('gestor-empresa-nome') && $('gestor-empresa-nome').value || '').trim();
+  const email = ($('gestor-email') && $('gestor-email').value || '').trim();
+  if (!nome) { texto('st-gestor', 'Digite o nome da empresa.'); return; }
+  if (!email) { texto('st-gestor', 'Digite o e-mail do gestor.'); return; }
+  if (!R.empresaAceita(nome)) { texto('st-gestor', 'INOVA Blindagem fica só nos testes e não entra nesta lista.'); return; }
+  const existente = empresaPeloNome(nome);
+  let criado;
+  if (existente) {
+    criado = await criarChamada(supabase)('painel_criar_convite', {
+      p_email: email,
+      p_tipo: 'gerente',
+      p_empresa: existente.id
+    });
+  } else {
+    criado = await criarChamada(supabase)('painel_criar_empresa', { p_nome: nome, p_email: email });
+  }
   if (!criado.ok) return mostrar(criado.tipo);
   texto('st-gestor', 'Convite enviado. Código: ' + (criado.data && criado.data.codigo) + '. O status fica enviado até o gestor aceitar.');
   await carregar(supabase);

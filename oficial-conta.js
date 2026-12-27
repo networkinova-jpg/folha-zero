@@ -104,7 +104,11 @@ async function entrarEmail(acao) {
   else if (acao === 'recuperar') r = await S.recuperarSenha(supabase, email, window.location);
   else r = await S.entrar(supabase, email, senha);
   if (msg) msg.textContent = r.mensagem;
-  if (r.ok && r.motivo === 'entrou') await depoisDoLogin(supabase);
+  if (r.ok && r.motivo === 'entrou') {
+    const atual = await sessaoAtual(supabase);
+    await pintarConta(atual);
+    await depoisDoLogin(supabase);
+  }
 }
 
 async function entrarGoogle() {
@@ -196,7 +200,8 @@ async function mostrarPapeis(supabase) {
   const card = $('gestao-card');
   if (!caixa) return;
   let dono = false;
-  if (demoConta === 'gestor') dono = false;
+  if (demoConta === 'dono') dono = true;
+  else if (demoConta === 'gestor') dono = false;
   else if (demoConta === 'prestador' || demoConta === 'convite' || demoConta === 'aceito' || demoConta === 'vazio') dono = false;
   else {
     try {
@@ -208,6 +213,9 @@ async function mostrarPapeis(supabase) {
   const gestor = demoConta === 'gestor' || papelPosicao === 'gerente' || papelPosicao === 'gestor' || papelPosicao === 'equipe' || papelPosicao === 'lider';
   if (linkGestao) linkGestao.hidden = !gestor;
   if (linkAdmin) linkAdmin.hidden = !dono;
+  if ($('link-gestao-topo')) $('link-gestao-topo').hidden = !gestor;
+  if ($('link-admin-topo')) $('link-admin-topo').hidden = !dono;
+  texto('conta-papel', papelDaConta(dono, gestor));
   caixa.classList.toggle('hidden', !gestor && !dono);
   if (card) card.classList.toggle('hidden', gestor || dono);
   if (dono && gestor) texto('conta-papel-texto', 'Você é o proprietário e também gere uma empresa.');
@@ -428,11 +436,45 @@ function desenharLogin() {
   const box = $('acesso-corpo');
   if (!box) return;
   box.innerHTML = '<form id="acesso-form">'
+    + '<button type="button" class="btn primary big" data-acesso="google">Entrar com Google</button>'
     + '<label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label>'
     + '<label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label>'
-    + '<button type="submit" class="btn primary" data-acesso="email">Entrar com e-mail</button>'
-    + '<button type="button" class="btn ghost" data-acesso="google">Entrar com Google</button>'
+    + '<button type="submit" class="btn ghost" data-acesso="email">Entrar com e-mail</button>'
     + '</form><p class="hint" id="acesso-msg"></p>';
+}
+
+function iniciais(texto) {
+  const partes = String(texto || '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return 'FZ';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[1][0]).toUpperCase();
+}
+
+function papelDaConta(dono, gestor) {
+  const empresa = (posicao && posicao.empresa_nome) || 'empresa';
+  if (dono && gestor) return 'Dono e gestor da ' + empresa;
+  if (gestor) return 'Gestor da ' + empresa;
+  if (dono) return 'Dono';
+  if (posicao && posicao.papel === 'prestador') return 'Prestador';
+  return 'Prestador';
+}
+
+async function pintarConta(sessao) {
+  const perfil = $('conta-perfil');
+  const form = $('acesso-form');
+  const acoes = $('acesso-acoes');
+  const logado = !!sessao;
+  if (perfil) perfil.classList.toggle('hidden', !logado);
+  if (form) form.classList.toggle('hidden', logado);
+  if (acoes) acoes.classList.toggle('hidden', logado);
+  const sair = $('btn-sair-conta');
+  if (sair) sair.classList.add('hidden');
+  if (!logado) return;
+  const email = (sessao.user && sessao.user.email) || '';
+  const nome = (sessao.user && sessao.user.user_metadata && (sessao.user.user_metadata.full_name || sessao.user.user_metadata.name)) || email || 'Conta';
+  texto('conta-nome', nome);
+  texto('conta-email', email);
+  if ($('conta-avatar')) $('conta-avatar').textContent = iniciais(nome);
 }
 
 function aplicarDemo() {
@@ -457,6 +499,9 @@ function aplicarDemo() {
   desenharGestao();
   mostrarPapeis(null);
   mostrarConviteGestor(null);
+  if (demoConta === 'gestor' || demoConta === 'dono' || demoConta === 'prestador' || demoConta === 'aceito') {
+    pintarConta({ user: { email: demoConta === 'dono' ? 'dono@example.invalid' : 'gestor@example.invalid', user_metadata: { full_name: demoConta === 'dono' ? 'Dono Exemplo' : 'Gestor Exemplo' } } });
+  }
   return true;
 }
 
@@ -496,14 +541,17 @@ async function iniciar() {
   });
   if ($('btn-criar-conta')) $('btn-criar-conta').addEventListener('click', () => entrarEmail('criar'));
   if ($('btn-recuperar-senha')) $('btn-recuperar-senha').addEventListener('click', () => entrarEmail('recuperar'));
-  if ($('btn-sair-conta')) $('btn-sair-conta').addEventListener('click', async () => {
+  async function sairDaConta() {
     const atual = cliente();
     if (atual) { try { await atual.auth.signOut(); } catch (_) {} }
     window.location.reload();
-  });
+  }
+  if ($('btn-sair-conta')) $('btn-sair-conta').addEventListener('click', sairDaConta);
+  if ($('btn-sair-perfil')) $('btn-sair-perfil').addEventListener('click', sairDaConta);
   window.addEventListener('folha-conta-gravou', aoGravar);
   window.addEventListener('online', () => enviarFila());
   if (aplicarDemo()) return;
+  pintarConta(null);
   if (!supabase) { desenharGestao(); return; }
   const sessaoAntes = await sessaoAtual(supabase);
   if (!sessaoAntes) desenharGestao();
@@ -511,8 +559,12 @@ async function iniciar() {
   if (sessao) {
     const volta = L.destinoDaVolta(window.location);
     if (volta) { window.location.replace(volta); return; }
+    await pintarConta(sessao);
     await depoisDoLogin(supabase);
-  } else await conferirLicenca(supabase);
+  } else {
+    await pintarConta(null);
+    await conferirLicenca(supabase);
+  }
 }
 
 iniciar();

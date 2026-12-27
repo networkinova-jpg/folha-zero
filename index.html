@@ -24,6 +24,15 @@
 #gestao-mais summary { cursor: pointer; font-weight: 700; }
 #gestao-funil .btn { margin-top: 8px; }
 #view-conta .card { scroll-margin-top: 72px; }
+#conta-perfil.hidden, #acesso-acoes.hidden, #link-gestao-topo[hidden], #link-admin-topo[hidden] { display: none; }
+.conta-perfil-topo { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.conta-avatar { width: 52px; height: 52px; border-radius: 50%; background: #0f3d5e; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+#conta-perfil .btn { display: flex; width: 100%; margin-top: 8px; text-decoration: none; justify-content: center; }
+#conta-perfil .btn[hidden] { display: none; }
+.btn-texto { background: none; border: 0; color: var(--pri); font: inherit; font-weight: 700; padding: 8px 0; text-decoration: none; min-height: 40px; }
+#acesso-acoes { display: flex; gap: 16px; flex-wrap: wrap; }
+#conta-avancado summary { cursor: pointer; font-weight: 800; }
+#link-gestao, #link-admin { text-decoration: none; }
 #aviso-licenca { margin: 8px 12px; }
 </style>
 </head>
@@ -163,6 +172,19 @@
   </section>
 
   <section id="view-conta" class="view">
+    <div class="card hidden" id="conta-perfil">
+      <div class="conta-perfil-topo">
+        <div class="conta-avatar" id="conta-avatar">FZ</div>
+        <div>
+          <b id="conta-nome">Conta</b>
+          <p class="hint" id="conta-email"></p>
+          <p class="hint" id="conta-papel"></p>
+        </div>
+      </div>
+      <a class="btn primary big" id="link-gestao-topo" href="gestao.html" hidden>Abrir Gestão</a>
+      <a class="btn primary big" id="link-admin-topo" href="admin.html" hidden>Painel do Proprietário</a>
+      <button type="button" class="btn-texto" id="btn-sair-perfil">Sair</button>
+    </div>
     <div class="card">
       <h2>Empresas</h2>
       <p class="hint">Regra de pagamento (todas): carros dos dias 1 a 15 são pagos no dia 30; dos dias 16 ao fim do mês, no dia 15 do mês seguinte. Em fevereiro vale o último dia do mês.</p>
@@ -223,10 +245,10 @@
       <h2>Conta e acesso</h2>
       <p class="hint">O login é opcional. Sem conta, os lançamentos continuam só neste aparelho.</p>
       <div id="acesso-corpo"></div>
-      <div class="actions">
-        <button type="button" class="btn ghost" id="btn-criar-conta">Criar conta</button>
-        <button type="button" class="btn ghost" id="btn-recuperar-senha">Esqueci minha senha</button>
-        <button type="button" class="btn ghost" id="btn-sair-conta">Sair</button>
+      <div class="actions hidden" id="acesso-acoes">
+        <button type="button" class="btn-texto" id="btn-criar-conta">Criar conta</button>
+        <button type="button" class="btn-texto" id="btn-recuperar-senha">Esqueci minha senha</button>
+        <button type="button" class="btn ghost hidden" id="btn-sair-conta">Sair</button>
       </div>
       <p class="hint" id="licenca-resumo"></p>
       <div id="aviso-licenca" class="alert warn hidden"></div>
@@ -236,14 +258,14 @@
         <a class="btn primary" id="link-admin" href="admin.html" hidden>Painel do Proprietário</a>
       </div>
     </div>
-    <div class="card">
-      <h2>Dados do aplicativo</h2>
+    <details class="card" id="conta-avancado">
+      <summary>Avançado</summary>
       <p class="hint" id="s-dados-info"></p>
       <div class="actions">
-        <button type="button" class="btn ghost big" id="btn-exemplo">Carregar exemplo</button>
-        <button type="button" class="btn danger big" id="btn-limpar">Limpar dados</button>
+        <button type="button" class="btn ghost" id="btn-exemplo">Carregar exemplo</button>
+        <button type="button" class="btn ghost" id="btn-limpar">Limpar dados</button>
       </div>
-    </div>
+    </details>
     <div class="card">
       <h2>Sobre</h2>
       <p class="hint" id="s-sobre-copia">Folha Zero versão 26. Os lançamentos continuam salvos neste aparelho. A cópia na conta está desligada. Ela não protege o que ainda não foi enviado. Faça backup com frequência.</p>

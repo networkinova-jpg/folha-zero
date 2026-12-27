@@ -30,5 +30,7 @@ test('abrir a v26 com dados da v25 não regrava folhazero_v1', () => {
   assert.equal(w.trialInfo(), null);
   assert.equal(html.includes('data-view="ajustes"'), false);
   assert.equal(html.includes('data-view="conta"'), true);
+  assert.equal(html.includes('Avançado'), true);
+  assert.equal(html.includes('Abrir Gestão'), true);
   assert.equal(html.includes('\u2014'), false);
 });

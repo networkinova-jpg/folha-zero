@@ -1480,6 +1480,8 @@ $('#btn-exemplo').onclick = async () => {
 $('#btn-limpar').onclick = async () => {
   const ok = await confirmar('Apagar todos os dados?', `<p>Isso apaga <b>todos</b> os ${DB.entries.length} lançamento(s), status e descontos das quinzenas deste aparelho. Não dá para desfazer.</p><p>Nome do operador e valores padrão são mantidos.</p>`, 'Sim, apagar tudo', 'danger');
   if (!ok) return;
+  const deNovo = await confirmar('Confirmar de novo?', '<p>Esta é a segunda confirmação. Os lançamentos deste aparelho serão apagados.</p>', 'Apagar mesmo assim', 'danger');
+  if (!deNovo) return;
   DB.entries = []; DB.quinzenas = {}; DB.descontos = {}; save(); render(); toast('Dados apagados');
 };
 
