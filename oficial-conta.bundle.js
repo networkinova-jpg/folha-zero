@@ -21723,9 +21723,9 @@ async function mostrarPapeis(supabase) {
   }
   const papelPosicao = posicao && posicao.papel;
   const gestor = demoConta === "gestor" || papelPosicao === "gerente" || papelPosicao === "gestor" || papelPosicao === "equipe" || papelPosicao === "lider";
-  if (linkGestao) linkGestao.hidden = !gestor;
+  if (linkGestao) linkGestao.hidden = !(gestor || dono);
   if (linkAdmin) linkAdmin.hidden = !dono;
-  if ($("link-gestao-topo")) $("link-gestao-topo").hidden = !gestor;
+  if ($("link-gestao-topo")) $("link-gestao-topo").hidden = !(gestor || dono);
   if ($("link-admin-topo")) $("link-admin-topo").hidden = !dono;
   texto("conta-papel", papelDaConta(dono, gestor));
   caixa.classList.toggle("hidden", !gestor && !dono);
@@ -21972,7 +21972,10 @@ async function pintarConta(sessao) {
 function aplicarDemo() {
   demoConta = demoLocal();
   if (!demoConta) return false;
-  if (demoConta === "gestor") {
+  if (demoConta === "dono") {
+    posicao = { papel: "nenhum" };
+    convite = null;
+  } else if (demoConta === "gestor") {
     posicao = { papel: "gerente", empresa_nome: "Oficina Exemplo" };
     convite = null;
   } else if (demoConta === "aceito") {
@@ -21992,7 +21995,8 @@ function aplicarDemo() {
   mostrarPapeis(null);
   mostrarConviteGestor(null);
   if (demoConta === "gestor" || demoConta === "dono" || demoConta === "prestador" || demoConta === "aceito") {
-    pintarConta({ user: { email: demoConta === "dono" ? "dono@example.invalid" : "gestor@example.invalid", user_metadata: { full_name: demoConta === "dono" ? "Dono Exemplo" : "Gestor Exemplo" } } });
+    const donoDemo = demoConta === "dono";
+    pintarConta({ user: { email: donoDemo ? "dono@example.invalid" : "gestor@example.invalid", user_metadata: { full_name: donoDemo ? "Dono Exemplo" : demoConta === "prestador" || demoConta === "aceito" ? "Prestador Exemplo" : "Gestor Exemplo" } } });
   }
   return true;
 }

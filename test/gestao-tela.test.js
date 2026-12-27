@@ -71,6 +71,10 @@ test('a demonstração mostra setores, pausas e não leva valor', () => {
   const prestador = tela.vista({ sessao: true, papel: 'prestador' });
   assert.equal(prestador.prestador, true);
   assert.equal(prestador.gerente, false);
+  const dono = tela.vista({ sessao: true, papel: 'nenhum', dono: true });
+  assert.equal(dono.dono, true);
+  assert.equal(dono.prestador, false);
+  assert.equal(dono.gerente, false);
   assert.match(tela.textoConsentimento('Oficina Exemplo'), /OS, veículo, setor/);
   assert.match(tela.textoConsentimento('Oficina Exemplo'), /ficam só no celular/);
   assert.match(tela.FRASE_REVOGAR, /Nada é apagado do celular/);

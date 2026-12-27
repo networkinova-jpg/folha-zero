@@ -181,7 +181,17 @@ body.ux .ux-priv{background:#f4f6f9}
         <div id="lista-vinculos"></div>
       </article>
     </section>
-    <section id="tela-prestador" class="card hidden">
+    <section id="tela-dono" class="card hidden">
+    <h2>Gestão da sua empresa</h2>
+    <p class="hint">Você é o Dono. Pode ver a demonstração agora. Para gerir uma empresa de verdade, cadastre o nome dela. Se a empresa já existir, ela é reaproveitada.</p>
+    <button type="button" class="btn primary big" id="btn-demo-dono">Ver demonstração com dados de exemplo</button>
+    <form id="form-dono-empresa">
+      <label>Nome da empresa<input id="dono-empresa-nome" autocomplete="off"></label>
+      <button type="submit" class="btn primary big">Cadastrar minha empresa e me tornar gestor</button>
+    </form>
+    <p id="st-dono" class="hint"></p>
+  </section>
+  <section id="tela-prestador" class="card hidden">
       <h2>Minha equipe</h2>
       <p id="st-prestador" class="hint"></p>
       <form id="form-codigo">

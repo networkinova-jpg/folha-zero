@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const CHAVE_APARELHO = 'folhazero_teste_dispositivo';
 
 let supabaseAtual = null;
-let estado = { sessao: false, situacao: '', papel: 'nenhum', demonstracao: false, sqlAusente: false };
+let estado = { sessao: false, situacao: '', papel: 'nenhum', demonstracao: false, sqlAusente: false, dono: false, emailDono: '' };
 const slaManual = {};
 let telaAtual = 'inicio';
 let dados = null;
@@ -111,6 +111,7 @@ function desenhar() {
   $('nav-gerente').classList.toggle('hidden', !v.gerente);
   $('st-exemplo').classList.toggle('hidden', !v.demonstracao);
   $('tela-prestador').classList.toggle('hidden', !v.prestador);
+  if ($('tela-dono')) $('tela-dono').classList.toggle('hidden', !v.dono);
   T.TELAS_GERENTE.forEach((nome) => {
     const bloco = $('tela-' + nome);
     if (bloco) bloco.classList.toggle('hidden', !v.gerente || telaAtual !== nome);
@@ -119,7 +120,7 @@ function desenhar() {
     el.classList.toggle('primary', el.getAttribute('data-tela') === telaAtual);
   });
   texto('chip-modo', estado.demonstracao ? 'Demonstração local' : 'Ao vivo');
-  texto('chip-papel', v.gerente ? 'Gestor' : (v.prestador ? 'Prestador' : ''));
+  texto('chip-papel', v.gerente ? 'Gestor' : (v.dono ? 'Dono' : (v.prestador ? 'Prestador' : '')));
   if (v.gerente && dados) pintarGerente();
   if (v.prestador) pintarPrestador();
 }
@@ -634,7 +635,12 @@ async function conferir() {
   estado.empresaId = posicao.data.empresa_id || null;
   estado.empresaNome = posicao.data.empresa_nome || '';
   if (estado.papel === 'gerente' || estado.papel === 'gestor' || estado.papel === 'equipe' || estado.papel === 'lider') await carregarGerente();
-  else await carregarPrestador(posicao.data);
+  else {
+    const eu = await criarChamada(supabase)('painel_eu');
+    estado.dono = !!(eu.ok && eu.data && eu.data.dono);
+    if (estado.dono) { estado.emailDono = eu.data.email || ''; desenhar(); return; }
+    await carregarPrestador(posicao.data);
+  }
 }
 
 async function sair() {
@@ -685,6 +691,39 @@ $('btn-sair-demo').addEventListener('click', () => {
 });
 $('busca-carro').addEventListener('input', () => { filtro.busca = $('busca-carro').value; desenhar(); });
 $('btn-demo-entrada').addEventListener('click', entrarDemonstracao);
+if ($('btn-demo-dono')) $('btn-demo-dono').addEventListener('click', entrarDemonstracao);
+if ($('form-dono-empresa')) $('form-dono-empresa').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const nome = ($('dono-empresa-nome') && $('dono-empresa-nome').value || '').trim().replace(/\s+/g, ' ');
+  if (!nome) { texto('st-dono', 'Digite o nome da empresa.'); return; }
+  const supabase = supabaseAtual;
+  if (!supabase || !estado.emailDono) { texto('st-dono', 'Entre de novo com a conta do Dono.'); return; }
+  const chamar = criarChamada(supabase);
+  const lista = await chamar('painel_listar_empresas');
+  if (!lista.ok) { texto('st-dono', 'Não foi possível ler as empresas agora.'); return; }
+  const chave = nome.toLowerCase();
+  const existente = (lista.data || []).find((item) => String(item.nome || '').trim().replace(/\s+/g, ' ').toLowerCase() === chave);
+  let codigo = '';
+  if (existente) {
+    const convite = await chamar('painel_criar_convite', { p_email: estado.emailDono, p_tipo: 'gerente', p_empresa: existente.id });
+    if (!convite.ok) { texto('st-dono', 'Não foi possível criar o convite agora.'); return; }
+    codigo = convite.data && convite.data.codigo;
+  } else {
+    const criada = await chamar('painel_criar_empresa', { p_nome: nome, p_email: estado.emailDono });
+    if (!criada.ok) { texto('st-dono', 'Não foi possível cadastrar a empresa agora.'); return; }
+    codigo = criada.data && criada.data.codigo;
+  }
+  const aceito = await chamar('painel_aceitar_convite', { p_codigo: codigo });
+  if (!aceito.ok) { texto('st-dono', 'A empresa foi preparada, mas o aceite não concluiu.'); return; }
+  const pedidos = await chamar('painel_listar_pedidos');
+  const meu = ((pedidos.ok && pedidos.data) || []).find((item) => item.status === 'pendente' && String(item.email || '').toLowerCase() === String(estado.emailDono).toLowerCase());
+  if (!meu) { texto('st-dono', 'O pedido não apareceu. Abra o Painel e confirme.'); return; }
+  const decisao = await chamar('painel_decidir_pedido', { p_pedido: meu.id, p_aprovar: true });
+  if (!decisao.ok) { texto('st-dono', 'Não foi possível confirmar o gestor agora.'); return; }
+  texto('st-dono', 'Empresa pronta. Abrindo a Gestão.');
+  await conferir();
+});
+$('btn-demo-sql').addEventListener('click', entrarDemonstracao);
 $('btn-demo-sql').addEventListener('click', entrarDemonstracao);
 if ($('btn-sair')) $('btn-sair').addEventListener('click', sair);
 $('btn-sair-expirada').addEventListener('click', sair);
