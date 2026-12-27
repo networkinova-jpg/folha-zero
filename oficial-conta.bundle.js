@@ -99,6 +99,9 @@
           const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
           const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
           if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+          if (pages && (caminho === "/folha-zero/gestao.html" || caminho === "/folha-zero/gestao") || worker && (caminho === "/gestao.html" || caminho === "/gestao")) {
+            return { ok: true, redirectTo: estavel + "gestao.html" };
+          }
           return { ok: true, redirectTo: estavel };
         }
         function podeIniciarGoogle(location2) {
@@ -22101,6 +22104,16 @@ ${suffix}`;
       await pintarConta(sessao);
       await depoisDoLogin(supabase);
     } else {
+      let retornando = false;
+      const escuta = supabase.auth.onAuthStateChange((evento, novaSessao) => {
+        if (evento !== "SIGNED_IN" || !novaSessao || retornando) return;
+        retornando = true;
+        setTimeout(() => {
+          escuta.data.subscription.unsubscribe();
+          const volta = L.destinoDaVolta(window.location);
+          if (volta) window.location.replace(volta);
+        }, 0);
+      });
       await pintarConta(null);
       await conferirLicenca(supabase);
     }

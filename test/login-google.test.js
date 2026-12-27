@@ -59,7 +59,9 @@ test('a origem publicada usa um retorno estável', async () => {
   assert.equal(destino, urlGoogle(raiz));
   const worker = login.podeIniciarGoogleProducao(new URL('https://wild-voice-4f08.folha-zero-networkinova.workers.dev/gestao'));
   assert.equal(worker.ok, true);
-  assert.equal(worker.redirectTo, 'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/');
+  assert.equal(worker.redirectTo, 'https://wild-voice-4f08.folha-zero-networkinova.workers.dev/gestao.html');
+  const gestao = login.podeIniciarGoogleProducao(new URL(raiz + 'gestao.html?code=teste'));
+  assert.equal(gestao.redirectTo, raiz + 'gestao.html');
 });
 
 test('recusa destino fora do projeto e retorno trocado', async () => {

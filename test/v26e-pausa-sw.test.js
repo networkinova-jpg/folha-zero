@@ -86,11 +86,11 @@ test('a Gestão recebe só a categoria e o texto antigo vira Outro', () => {
 
 test('o service worker só apaga caches folha-zero diferentes do atual', () => {
   const sw = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26g'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26h'"), true);
   assert.equal(sw.includes("k.startsWith('folha-zero-') && k !== CACHE"), true);
   assert.equal(sw.includes('keys.filter(k => k !== CACHE)'), false);
   const apagar = [];
-  const keys = ['folha-zero-v26f', 'folha-zero-v26g', 'outro-cache', 'workbox-precache'];
-  keys.filter((k) => k.startsWith('folha-zero-') && k !== 'folha-zero-v26g').forEach((k) => apagar.push(k));
+  const keys = ['folha-zero-v26f', 'folha-zero-v26h', 'outro-cache', 'workbox-precache'];
+  keys.filter((k) => k.startsWith('folha-zero-') && k !== 'folha-zero-v26h').forEach((k) => apagar.push(k));
   assert.deepEqual(apagar, ['folha-zero-v26f']);
 });

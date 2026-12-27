@@ -99,6 +99,9 @@
           const pages = host === "networkinova-jpg.github.io" && (caminho === "/folha-zero" || caminho === "/folha-zero/" || caminho.indexOf("/folha-zero/") === 0);
           const worker = host === "wild-voice-4f08.folha-zero-networkinova.workers.dev" && (caminho === "/" || caminho === "/index.html" || caminho === "/admin" || caminho === "/gestao" || caminho === "/admin.html" || caminho === "/gestao.html");
           if (!pages && !worker) return { ok: false, motivo: "origem_nao_autorizada" };
+          if (pages && (caminho === "/folha-zero/gestao.html" || caminho === "/folha-zero/gestao") || worker && (caminho === "/gestao.html" || caminho === "/gestao")) {
+            return { ok: true, redirectTo: estavel + "gestao.html" };
+          }
           return { ok: true, redirectTo: estavel };
         }
         function podeIniciarGoogle(location2) {
@@ -22045,6 +22048,10 @@ ${suffix}`;
   var filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
   var equipeAberta = "";
   var toastTimer = 0;
+  var conviteGestor = null;
+  var esperaGestor = 0;
+  var conferindo = false;
+  var aceitandoGestor = false;
   function texto(id, valor) {
     const el = $(id);
     if (el) el.textContent = valor == null ? "" : String(valor);
@@ -22232,7 +22239,8 @@ ${suffix}`;
     const sla = limpar("lista-sla");
     geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
     const equipes = limpar("lista-equipes");
-    if (!(dados.equipes || []).length) equipes.appendChild(paragrafo("Nenhuma equipe ainda. Crie a primeira no quadro acima."));
+    if (dados.listasIndisponiveis) equipes.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar as equipes agora. Atualize a p\xE1gina para tentar de novo."));
+    else if (!(dados.equipes || []).length) equipes.appendChild(paragrafo("Nenhuma equipe ainda. Crie a primeira no quadro acima."));
     (dados.equipes || []).forEach((equipe) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-linha";
@@ -22251,11 +22259,14 @@ ${suffix}`;
       equipes.appendChild(bloco);
     });
     const convites = limpar("lista-convites");
-    if (!(dados.convites || []).length) convites.appendChild(paragrafo("Nenhum convite ainda. Gere um c\xF3digo e envie ao prestador."));
+    if (dados.listasIndisponiveis) convites.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar os convites agora. Atualize a p\xE1gina para tentar de novo."));
+    else if (!(dados.convites || []).length) convites.appendChild(paragrafo("Nenhum convite ainda. Gere um c\xF3digo e envie ao prestador."));
     (dados.convites || []).forEach((convite) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-item";
-      bloco.appendChild(paragrafo(convite.email + " " + convite.status + " " + (convite.codigo || "")));
+      const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
+      const situacao = convite.status === "rascunho" ? "Aguardando aceite do prestador" : convite.status;
+      bloco.appendChild(paragrafo([convite.email, equipeConvite ? equipeConvite.nome : "", situacao, convite.codigo ? "C\xF3digo: " + convite.codigo : ""].filter(Boolean).join(" \xB7 ")));
       const botaoCopia = botao("Copiar c\xF3digo", async () => {
         try {
           await navigator.clipboard.writeText(convite.codigo || "");
@@ -22265,7 +22276,7 @@ ${suffix}`;
           texto("st-convite", "C\xF3digo: " + (convite.codigo || ""));
         }
       });
-      bloco.appendChild(botaoCopia);
+      if (convite.codigo) bloco.appendChild(botaoCopia);
       if (convite.status === "rascunho") bloco.appendChild(botao("Cancelar", () => {
         if (!window.confirm("Cancelar este convite?")) return;
         cancelarConvite(convite);
@@ -22302,13 +22313,15 @@ ${suffix}`;
   function preencherFiltros() {
     const equipe = $("filtro-equipe");
     const prestador = $("filtro-prestador");
-    if (equipe && equipe.options.length <= 1) {
+    if (equipe) {
+      while (equipe.options.length > 1) equipe.remove(1);
       (dados.equipes || []).forEach((item) => {
         const opcao = document.createElement("option");
         opcao.value = item.id;
         opcao.textContent = item.nome;
         equipe.appendChild(opcao);
       });
+      equipe.value = filtro.equipe || "";
     }
     if (prestador && prestador.options.length <= 1) {
       (dados.vinculos || []).forEach((item) => {
@@ -22607,8 +22620,64 @@ ${suffix}`;
     return el;
   }
   function pintarPrestador() {
+    const titulo = $("tela-prestador").querySelector("h2");
+    const c = conviteGestor;
+    titulo.textContent = "Precisa de convite";
     texto("st-prestador", "Esta \xE1rea \xE9 para o gestor. Pe\xE7a um convite ao gestor da empresa.");
+    $("btn-aceitar-gestor").classList.toggle("hidden", !(c && c.situacao === "convite"));
+    $("btn-verificar-gestor").classList.toggle("hidden", !(c && (c.situacao === "aguardando" || c.situacao === "erro")));
+    $("dica-prestador").classList.toggle("hidden", !!c);
+    if (!c) return;
+    const empresa = c.empresa_nome || "sua empresa";
+    if (c.situacao === "convite") {
+      titulo.textContent = "Voc\xEA recebeu um convite de gestor";
+      texto("st-prestador", "Voc\xEA foi convidado para gerenciar " + empresa + ". Toque em Aceitar para continuar.");
+    } else if (c.situacao === "aguardando") {
+      titulo.textContent = "Aguardando confirma\xE7\xE3o do Dono";
+      texto("st-prestador", "Convite aceito para " + empresa + ". A Gest\xE3o abre automaticamente aqui assim que o Dono confirmar.");
+    } else if (c.situacao === "recusado") {
+      titulo.textContent = "Convite n\xE3o confirmado";
+      texto("st-prestador", "O Dono n\xE3o confirmou seu acesso a " + empresa + ". Fale com ele se precisar de acesso.");
+    } else {
+      titulo.textContent = "N\xE3o foi poss\xEDvel conferir o convite";
+      texto("st-prestador", "Tente verificar de novo em alguns instantes.");
+    }
   }
+  function pararEsperaGestor() {
+    clearInterval(esperaGestor);
+    esperaGestor = 0;
+  }
+  async function verificarGestor() {
+    if (!conviteGestor || estado.demonstracao || conferindo || aceitandoGestor) return;
+    await conferir();
+  }
+  $("btn-aceitar-gestor").addEventListener("click", async () => {
+    if (aceitandoGestor || conferindo || !conviteGestor || conviteGestor.situacao !== "convite") return;
+    const b = $("btn-aceitar-gestor");
+    aceitandoGestor = true;
+    b.disabled = true;
+    try {
+      const r = await criarChamada(supabaseAtual)("painel_aceitar_convite", { p_codigo: conviteGestor.codigo });
+      if (!r.ok) {
+        if (r.tipo === "sessao_expirada") return tratar(r.tipo);
+        await conferir();
+        texto("st-aceite-gestor", "N\xE3o foi poss\xEDvel aceitar o convite. Confira o estado acima e tente de novo.");
+        return;
+      }
+      texto("st-aceite-gestor", "");
+      conviteGestor = { situacao: "aguardando", empresa_nome: conviteGestor.empresa_nome };
+      desenhar();
+      await conferir();
+    } finally {
+      aceitandoGestor = false;
+      b.disabled = false;
+    }
+  });
+  $("btn-verificar-gestor").addEventListener("click", verificarGestor);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) verificarGestor();
+  });
+  window.addEventListener("focus", verificarGestor);
   function entrarDemonstracao() {
     dados = T.exemploLocal();
     filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
@@ -22675,6 +22744,8 @@ ${suffix}`;
     if (!vinculos.ok) return tratar(vinculos.tipo);
     const sla = await chamar("gestao_sla_listar", { p_empresa: empresa });
     if (!sla.ok) return tratar(sla.tipo);
+    const listas = await chamar("gestao_listar_equipes_convites", { p_empresa: empresa });
+    if (!listas.ok && listas.tipo === "sessao_expirada") return tratar(listas.tipo);
     const periodo = periodoAtual();
     dados = {
       empresaNome: estado.empresaNome,
@@ -22684,8 +22755,9 @@ ${suffix}`;
       carros: carros.data || [],
       vinculos: vinculos.data || [],
       sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
-      equipes: [],
-      convites: []
+      equipes: listas.ok && listas.data ? listas.data.equipes || [] : [],
+      convites: listas.ok && listas.data ? listas.data.convites || [] : [],
+      listasIndisponiveis: !listas.ok
     };
     desenhar();
   }
@@ -22704,30 +22776,72 @@ ${suffix}`;
     desenhar();
   }
   async function conferir() {
+    if (conferindo) return;
+    conferindo = true;
+    try {
+      await conferirAcesso();
+    } finally {
+      conferindo = false;
+    }
+  }
+  async function conferirAcesso() {
     const supabase = supabaseAtual;
     if (!supabase) {
       estado.situacao = "erro_temporario";
       desenhar();
       return;
     }
-    const posicao = await criarChamada(supabase)("gestao_minha_posicao");
+    const chamar = criarChamada(supabase);
+    const posicao = await chamar("gestao_minha_posicao");
     if (!posicao.ok) return tratar(posicao.tipo);
     estado.sqlAusente = false;
     estado.situacao = "";
     estado.papel = posicao.data.papel || "nenhum";
     estado.empresaId = posicao.data.empresa_id || null;
     estado.empresaNome = posicao.data.empresa_nome || "";
-    if (estado.papel === "gerente" || estado.papel === "gestor" || estado.papel === "equipe" || estado.papel === "lider") await carregarGerente();
-    else {
-      const eu = await criarChamada(supabase)("painel_eu");
-      estado.dono = !!(eu.ok && eu.data && eu.data.dono);
-      if (estado.dono) {
-        estado.emailDono = eu.data.email || "";
-        desenhar();
-        return;
-      }
-      await carregarPrestador(posicao.data);
+    estado.dono = false;
+    if (estado.papel === "gerente" || estado.papel === "gestor" || estado.papel === "equipe" || estado.papel === "lider") {
+      conviteGestor = null;
+      pararEsperaGestor();
+      await carregarGerente();
+      return;
     }
+    const eu = await chamar("painel_eu");
+    estado.dono = !!(eu.ok && eu.data && eu.data.dono);
+    let situacao = null;
+    const gestor = await chamar("painel_minha_situacao_gestor");
+    if (!gestor.ok && gestor.tipo === "sessao_expirada") return tratar(gestor.tipo);
+    if (gestor.ok && gestor.data && gestor.data.situacao !== "nenhum") {
+      situacao = gestor.data;
+    } else if (!gestor.ok) {
+      const antigo = await chamar("painel_meu_convite_gestor");
+      if (antigo.ok && antigo.data && antigo.data.pendente) {
+        situacao = Object.assign({ situacao: "convite" }, antigo.data);
+      } else if (conviteGestor && conviteGestor.situacao === "aguardando") {
+        situacao = conviteGestor;
+      } else if (!antigo.ok && !estado.dono) {
+        situacao = { situacao: "erro" };
+      }
+    }
+    conviteGestor = situacao;
+    pararEsperaGestor();
+    if (situacao) {
+      estado.dono = false;
+      estado.papel = "prestador";
+      if (situacao.situacao === "aguardando") {
+        esperaGestor = setInterval(() => {
+          if (!document.hidden) verificarGestor();
+        }, 1e4);
+      }
+      desenhar();
+      return;
+    }
+    if (estado.dono) {
+      estado.emailDono = eu.data.email || "";
+      desenhar();
+      return;
+    }
+    await carregarPrestador(posicao.data);
   }
   async function sair() {
     const supabase = supabaseAtual || cliente();
@@ -22753,37 +22867,68 @@ ${suffix}`;
     const el = $("st-carregando");
     if (el) el.hidden = !ligada;
   }
+  var iniciando = false;
+  var clienteEscutado = null;
   async function iniciar() {
+    if (iniciando) return;
+    iniciando = true;
     const aviso = G.erroVisivelNaUrl(window.location.href);
     if (aviso) texto("st-entrada", aviso);
     mostrarCarga(true);
-    const supabase = cliente();
-    supabaseAtual = supabase;
-    if (!supabase) {
-      mostrarCarga(false);
-      texto("st-entrada", "N\xE3o foi poss\xEDvel abrir a Gest\xE3o agora.");
-      desenhar();
-      return;
-    }
-    let sess;
     try {
-      sess = await supabase.auth.getSession();
-    } catch (_) {
+      const supabase = supabaseAtual || cliente();
+      supabaseAtual = supabase;
+      if (!supabase) {
+        texto("st-entrada", "N\xE3o foi poss\xEDvel abrir a Gest\xE3o agora.");
+        desenhar();
+        return;
+      }
+      if (clienteEscutado !== supabase) {
+        clienteEscutado = supabase;
+        supabase.auth.onAuthStateChange((evento, sessao) => {
+          if (evento === "SIGNED_OUT") {
+            pararEsperaGestor();
+            return;
+          }
+          if ((evento === "SIGNED_IN" || evento === "INITIAL_SESSION") && sessao) {
+            setTimeout(async () => {
+              if (!estado.sessao && !estado.demonstracao && supabaseAtual === supabase) {
+                estado.sessao = true;
+                await conferir();
+              }
+            }, 0);
+          }
+        });
+      }
+      let sess;
+      try {
+        sess = await supabase.auth.getSession();
+      } catch (_) {
+        estado.situacao = "erro_temporario";
+        desenhar();
+        return;
+      }
+      const usuario = sess.data && sess.data.session && sess.data.session.user;
+      if (!usuario) {
+        estado.sessao = false;
+        desenhar();
+        return;
+      }
+      estado.sessao = true;
+      try {
+        sessionStorage.removeItem("folhazero_volta");
+      } catch (_) {
+      }
+      await conferir();
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("code")) {
+        url.searchParams.delete("code");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+    } finally {
+      iniciando = false;
       mostrarCarga(false);
-      estado.situacao = "erro_temporario";
-      desenhar();
-      return;
     }
-    const usuario = sess.data && sess.data.session && sess.data.session.user;
-    if (!usuario) {
-      mostrarCarga(false);
-      estado.sessao = false;
-      desenhar();
-      return;
-    }
-    estado.sessao = true;
-    await conferir();
-    mostrarCarga(false);
   }
   document.querySelectorAll("#nav-gerente [data-tela]").forEach((el) => {
     el.addEventListener("click", () => {
@@ -22918,34 +23063,92 @@ ${suffix}`;
     filtro.prestador = $("filtro-prestador").value;
     desenhar();
   });
+  var salvandoEquipe = false;
+  var salvandoConvite = false;
+  function chaveEquipe(nome) {
+    return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  }
   $("form-equipe").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const nome = $("equipe-nome").value.trim();
-    if (!nome) return;
-    if (estado.demonstracao) {
-      dados.equipes.push({ id: "local-" + dados.equipes.length, nome, status: "ativa" });
-      $("equipe-nome").value = "";
-      desenhar();
+    if (salvandoEquipe) return;
+    const nome = $("equipe-nome").value.trim().replace(/\s+/g, " ");
+    if (!nome) {
+      texto("st-equipe", "Digite o nome da equipe.");
       return;
     }
-    const r = await criarChamada(supabaseAtual)("gestao_criar_equipe", { p_empresa: estado.empresaId, p_nome: nome });
-    if (!r.ok) return tratar(r.tipo);
-    texto("st-convite", "Equipe criada.");
-    await carregarGerente();
+    const b = $("form-equipe").querySelector('button[type="submit"]');
+    salvandoEquipe = true;
+    b.disabled = true;
+    try {
+      if (!estado.demonstracao) {
+        const atual = await criarChamada(supabaseAtual)("gestao_listar_equipes_convites", { p_empresa: estado.empresaId });
+        if (!atual.ok) {
+          if (atual.tipo === "sessao_expirada") return tratar(atual.tipo);
+          texto("st-equipe", "N\xE3o foi poss\xEDvel conferir as equipes existentes. Tente de novo.");
+          return;
+        }
+        dados.equipes = atual.data && atual.data.equipes || [];
+      }
+      const repetida = (dados.equipes || []).find((item) => chaveEquipe(item.nome) === chaveEquipe(nome));
+      if (repetida) {
+        desenhar();
+        texto("st-equipe", "J\xE1 existe uma equipe chamada " + repetida.nome + (repetida.status === "arquivada" ? " (arquivada)" : "") + ". Use outro nome.");
+        return;
+      }
+      if (estado.demonstracao) {
+        dados.equipes.push({ id: "local-" + dados.equipes.length, nome, status: "ativa" });
+        desenhar();
+      } else {
+        const r = await criarChamada(supabaseAtual)("gestao_criar_equipe", { p_empresa: estado.empresaId, p_nome: nome });
+        if (!r.ok) {
+          if (r.tipo === "sessao_expirada") return tratar(r.tipo);
+          texto("st-equipe", "N\xE3o foi poss\xEDvel criar a equipe. Confira a lista antes de tentar de novo.");
+          await carregarGerente();
+          return;
+        }
+        await carregarGerente();
+      }
+      $("equipe-nome").value = "";
+      texto("st-equipe", "Equipe " + nome + " criada. Agora use Convidar prestador para colocar pessoas nela.");
+    } finally {
+      salvandoEquipe = false;
+      b.disabled = false;
+    }
   });
   $("form-convite").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (salvandoConvite) return;
     const email = $("conv-email").value.trim();
     const equipe = $("conv-equipe").value || null;
-    if (estado.demonstracao) {
-      dados.convites.push({ id: "local-c", codigo: "exemplo11", email, status: "rascunho" });
-      texto("st-convite", "Exemplo local. C\xF3digo: exemplo11. Nenhum e-mail foi enviado.");
-      desenhar();
+    if (!email) {
+      texto("st-convite", "Digite o e-mail do prestador.");
       return;
     }
-    const r = await criarChamada(supabaseAtual)("gestao_criar_convite", { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
-    if (!r.ok) return tratar(r.tipo);
-    texto("st-convite", "Convite em rascunho. C\xF3digo: " + (r.data && r.data.codigo) + ". Nenhum e-mail foi enviado.");
+    const b = $("form-convite").querySelector('button[type="submit"]');
+    salvandoConvite = true;
+    b.disabled = true;
+    try {
+      let codigo = "exemplo11";
+      if (estado.demonstracao) {
+        dados.convites.push({ id: "local-c", codigo, email, status: "rascunho" });
+        desenhar();
+      } else {
+        const r = await criarChamada(supabaseAtual)("gestao_criar_convite", { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
+        if (!r.ok) {
+          if (r.tipo === "sessao_expirada") return tratar(r.tipo);
+          texto("st-convite", "N\xE3o foi poss\xEDvel gerar o convite. Confira o e-mail e a lista de convites antes de tentar de novo.");
+          await carregarGerente();
+          return;
+        }
+        codigo = r.data && r.data.codigo;
+        await carregarGerente();
+      }
+      $("conv-email").value = "";
+      texto("st-convite", (estado.demonstracao ? "Exemplo local. " : "") + "Convite criado para " + email + ". C\xF3digo: " + (codigo || "") + ". Avise o prestador para entrar no app com este e-mail e aceitar na aba Conta; nenhum e-mail foi enviado.");
+    } finally {
+      salvandoConvite = false;
+      b.disabled = false;
+    }
   });
   $("form-codigo").addEventListener("submit", async (ev) => {
     ev.preventDefault();
