@@ -227,6 +227,7 @@
         const LIMITE_REVISAO = 2e4;
         const LIMITE_PAUSAS = 400;
         const INTERVALO_MS = 2e4;
+        const ENVIO_PRESO_MS = 12e4;
         const MAX_SEGUIMENTO = 3;
         const TEXTO_CONSENTIMENTO = "Autorizo enviar os lan\xE7amentos deste aparelho para a conta Google que escolhi. O uso local n\xE3o depende desse envio.";
         const MENSAGEM_CONFLITO = "O backup da conta mudou em outro aparelho. Nada foi enviado de novo. Os lan\xE7amentos continuam neste aparelho.";
@@ -292,15 +293,9 @@
           if (atual && atual !== uid && trocaExplicita !== true) {
             return { ok: false, enviou: false, motivo: "conta_anterior" };
           }
-          const antes = storage.getItem(KEY);
           guardarBruto(storage);
           storage.setItem(VINCULO, uid);
           storage.setItem(CONSENTIMENTO, JSON.stringify({ uid, texto: TEXTO_CONSENTIMENTO }));
-          if (storage.getItem(KEY) !== antes) {
-            if (antes == null) storage.removeItem(KEY);
-            else storage.setItem(KEY, antes);
-            return { ok: false, enviou: false, motivo: "origem_alterada" };
-          }
           return { ok: true, enviou: false, motivo: "associado" };
         }
         function podeEnviar(storage, uid) {
@@ -365,18 +360,26 @@
           if (!permitido.ok) return { ok: false, motivo: permitido.motivo };
           const fila = lerFila(storage, uid);
           fila.geracao += 1;
-          if (fila.estado !== "conflito" && fila.estado !== "ambiguo" && fila.estado !== "bloqueado" && fila.estado !== "enviando") {
+          const preso = fila.estado === "enviando" && (!fila.ultimaTentativa || Date.now() - fila.ultimaTentativa >= ENVIO_PRESO_MS);
+          if (preso || fila.estado !== "conflito" && fila.estado !== "ambiguo" && fila.estado !== "bloqueado" && fila.estado !== "enviando") {
             fila.estado = "pendente";
             fila.motivo = null;
           }
           gravarFila(storage, uid, fila);
           return { ok: true, fila };
         }
-        function retomarFila(storage, uid) {
+        function envioPreso(fila, agora, abertura) {
+          if (!fila || fila.estado !== "enviando") return false;
+          if (abertura) return true;
+          if (!fila.ultimaTentativa) return true;
+          return agora - fila.ultimaTentativa >= ENVIO_PRESO_MS;
+        }
+        function retomarFila(storage, uid, opts) {
           const fila = lerFila(storage, uid);
-          if (fila.estado === "enviando") {
-            fila.estado = "ambiguo";
-            fila.motivo = "resposta_ausente";
+          const agora = opts && opts.agora || Date.now();
+          if (envioPreso(fila, agora, opts && opts.abertura === true)) {
+            fila.estado = "pendente";
+            fila.motivo = null;
             gravarFila(storage, uid, fila);
           }
           return fila;
@@ -487,6 +490,11 @@
           const permitido = podeEnviar(storage, uid);
           if (!permitido.ok) return { ok: false, enviou: false, motivo: permitido.motivo, repetiu: false };
           let fila = lerFila(storage, uid);
+          if (envioPreso(fila, agora, opts.abertura === true || opts.retomada === true)) {
+            fila.estado = "pendente";
+            fila.motivo = null;
+            gravarFila(storage, uid, fila);
+          }
           if (fila.estado === "enviando") return { ok: false, enviou: false, motivo: "enviando", repetiu: false };
           if (fila.estado === "conflito" || fila.estado === "bloqueado") {
             return { ok: false, enviou: false, repetiu: false, motivo: fila.estado === "bloqueado" ? "base_ausente" : "revisao_divergente" };
@@ -589,11 +597,7 @@
           if (vinculo && vinculo !== uid) return { ok: false, motivo: "outra_conta" };
           if (!mesmaOrigem(storage, uid, copia || { vazio: true })) return { ok: false, motivo: "outra_origem" };
           const r = associar(storage, uid, true, false);
-          if (storage.getItem(KEY) !== antes) {
-            if (antes == null) storage.removeItem(KEY);
-            else storage.setItem(KEY, antes);
-            return { ok: false, motivo: "origem_alterada" };
-          }
+          if (storage.getItem(KEY) !== antes) return { ok: true, motivo: "associado", localMudou: true };
           return r;
         }
         function restaurar(storage, documento, confirmar) {
@@ -644,6 +648,7 @@
           LIMITE_LANCAMENTOS,
           LIMITE_REVISAO,
           LIMITE_PAUSAS,
+          ENVIO_PRESO_MS,
           TEXTO_CONSENTIMENTO,
           MENSAGEM_CONFLITO,
           MENSAGEM_SEM_BASE,
@@ -21650,8 +21655,15 @@ ${suffix}`;
       let frase = "Entre na conta para ligar o backup. Os lan\xE7amentos continuam neste aparelho.";
       if (problema) frase = problema;
       else if (uid && atual && atual.user && uid === atual.user.id) {
+        const fila = C.lerFila(localStorage, uid);
         const hora = quando(localStorage.getItem(ULTIMA));
-        frase = hora ? "Backup ligado. \xDAltima c\xF3pia: " + hora : "Backup ligado. A primeira c\xF3pia sai no pr\xF3ximo lan\xE7amento salvo.";
+        if (fila.estado === "pendente" || fila.estado === "enviando") {
+          frase = fila.estado === "enviando" ? "Enviando o backup da conta." : "Backup pendente. A c\xF3pia sai de novo em seguida.";
+        } else if (fila.estado === "erro" || fila.estado === "ambiguo" || fila.estado === "conflito" || fila.estado === "bloqueado") {
+          frase = C.textoEstado(fila);
+        } else {
+          frase = hora ? "Backup ligado. \xDAltima c\xF3pia: " + hora : "Backup ligado. A primeira c\xF3pia sai no pr\xF3ximo lan\xE7amento salvo.";
+        }
       } else if (atual && atual.user && !uid) {
         frase = "O backup da conta ainda n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.";
       }
@@ -21668,11 +21680,15 @@ ${suffix}`;
         origemOk: origemOk(),
         online: navigator.onLine !== false,
         manual: modo === true,
-        retomada: modo === "retomada"
+        retomada: modo === "retomada",
+        abertura: modo === "abertura"
       });
       if (localStorage.getItem(C.KEY) !== antes) {
-        if (antes == null) localStorage.removeItem(C.KEY);
-        else localStorage.setItem(C.KEY, antes);
+        C.anotarMudanca(localStorage, atual.user.id);
+        clearTimeout(espera);
+        espera = setTimeout(() => {
+          enviar(false);
+        }, 800);
       }
       if (r && r.enviou) localStorage.setItem(ULTIMA, (/* @__PURE__ */ new Date()).toISOString());
       await pintar();
@@ -21704,8 +21720,10 @@ ${suffix}`;
       }
       if (copia.vazio) C.anotarMudanca(localStorage, atual.user.id);
       else if (C.lerBase(localStorage, atual.user.id) == null && copia.revisao) C.registrarCopiaAceita(localStorage, atual.user.id, copia.documento, copia.revisao);
+      C.retomarFila(localStorage, atual.user.id, { abertura: true });
       await pintar();
-      if (copia.vazio) await enviar(true);
+      const fila = C.lerFila(localStorage, atual.user.id);
+      if (copia.vazio || fila.estado === "pendente" || fila.estado === "ambiguo") await enviar(copia.vazio ? true : "abertura");
     }
     document.getElementById("btn-copia-previa").addEventListener("click", async () => {
       const supabase = cliente();

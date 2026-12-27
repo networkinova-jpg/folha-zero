@@ -15,6 +15,7 @@
   const LIMITE_REVISAO = 20000;
   const LIMITE_PAUSAS = 400;
   const INTERVALO_MS = 20000;
+  const ENVIO_PRESO_MS = 120000;
   const MAX_SEGUIMENTO = 3;
   const TEXTO_CONSENTIMENTO = 'Autorizo enviar os lançamentos deste aparelho para a conta Google que escolhi. O uso local não depende desse envio.';
   const MENSAGEM_CONFLITO = 'O backup da conta mudou em outro aparelho. Nada foi enviado de novo. Os lançamentos continuam neste aparelho.';
@@ -80,15 +81,9 @@
     if (atual && atual !== uid && trocaExplicita !== true) {
       return { ok: false, enviou: false, motivo: 'conta_anterior' };
     }
-    const antes = storage.getItem(KEY);
     guardarBruto(storage);
     storage.setItem(VINCULO, uid);
     storage.setItem(CONSENTIMENTO, JSON.stringify({ uid, texto: TEXTO_CONSENTIMENTO }));
-    if (storage.getItem(KEY) !== antes) {
-      if (antes == null) storage.removeItem(KEY);
-      else storage.setItem(KEY, antes);
-      return { ok: false, enviou: false, motivo: 'origem_alterada' };
-    }
     return { ok: true, enviou: false, motivo: 'associado' };
   }
 
@@ -149,7 +144,8 @@
     if (!permitido.ok) return { ok: false, motivo: permitido.motivo };
     const fila = lerFila(storage, uid);
     fila.geracao += 1;
-    if (fila.estado !== 'conflito' && fila.estado !== 'ambiguo' && fila.estado !== 'bloqueado' && fila.estado !== 'enviando') {
+    const preso = fila.estado === 'enviando' && (!fila.ultimaTentativa || Date.now() - fila.ultimaTentativa >= ENVIO_PRESO_MS);
+    if (preso || (fila.estado !== 'conflito' && fila.estado !== 'ambiguo' && fila.estado !== 'bloqueado' && fila.estado !== 'enviando')) {
       fila.estado = 'pendente';
       fila.motivo = null;
     }
@@ -157,11 +153,19 @@
     return { ok: true, fila };
   }
 
-  function retomarFila(storage, uid) {
+  function envioPreso(fila, agora, abertura) {
+    if (!fila || fila.estado !== 'enviando') return false;
+    if (abertura) return true;
+    if (!fila.ultimaTentativa) return true;
+    return agora - fila.ultimaTentativa >= ENVIO_PRESO_MS;
+  }
+
+  function retomarFila(storage, uid, opts) {
     const fila = lerFila(storage, uid);
-    if (fila.estado === 'enviando') {
-      fila.estado = 'ambiguo';
-      fila.motivo = 'resposta_ausente';
+    const agora = (opts && opts.agora) || Date.now();
+    if (envioPreso(fila, agora, opts && opts.abertura === true)) {
+      fila.estado = 'pendente';
+      fila.motivo = null;
       gravarFila(storage, uid, fila);
     }
     return fila;
@@ -280,6 +284,11 @@
     const permitido = podeEnviar(storage, uid);
     if (!permitido.ok) return { ok: false, enviou: false, motivo: permitido.motivo, repetiu: false };
     let fila = lerFila(storage, uid);
+    if (envioPreso(fila, agora, opts.abertura === true || opts.retomada === true)) {
+      fila.estado = 'pendente';
+      fila.motivo = null;
+      gravarFila(storage, uid, fila);
+    }
     if (fila.estado === 'enviando') return { ok: false, enviou: false, motivo: 'enviando', repetiu: false };
     if (fila.estado === 'conflito' || fila.estado === 'bloqueado') {
       return { ok: false, enviou: false, repetiu: false, motivo: fila.estado === 'bloqueado' ? 'base_ausente' : 'revisao_divergente' };
@@ -384,11 +393,7 @@
     if (vinculo && vinculo !== uid) return { ok: false, motivo: 'outra_conta' };
     if (!mesmaOrigem(storage, uid, copia || { vazio: true })) return { ok: false, motivo: 'outra_origem' };
     const r = associar(storage, uid, true, false);
-    if (storage.getItem(KEY) !== antes) {
-      if (antes == null) storage.removeItem(KEY);
-      else storage.setItem(KEY, antes);
-      return { ok: false, motivo: 'origem_alterada' };
-    }
+    if (storage.getItem(KEY) !== antes) return { ok: true, motivo: 'associado', localMudou: true };
     return r;
   }
 
@@ -434,7 +439,7 @@
 
   const api = {
     KEY, BRUTO, COPIA, VINCULO, CONSENTIMENTO, BASE, FILA, TABELA,
-    LIMITE_BYTES, LIMITE_LANCAMENTOS, LIMITE_REVISAO, LIMITE_PAUSAS, TEXTO_CONSENTIMENTO,
+    LIMITE_BYTES, LIMITE_LANCAMENTOS, LIMITE_REVISAO, LIMITE_PAUSAS, ENVIO_PRESO_MS, TEXTO_CONSENTIMENTO,
     MENSAGEM_CONFLITO, MENSAGEM_SEM_BASE, MENSAGEM_AMBIGUO, MENSAGEM_GRANDE, MENSAGEM_REVISAO,
     aceitaEnvio, lerDocumento, guardarBruto, associar, podeEnviar, lerBase, gravarBase,
     anotarMudanca, retomarFila, lerFila, registrarCopiaAceita, enviar, enviarDaBase, rodarFila, restaurar, pedirAssociacao, pedirTroca, textoNuvem, textoEstado, mesmaOrigem, associarSeSeguro, lerPropria

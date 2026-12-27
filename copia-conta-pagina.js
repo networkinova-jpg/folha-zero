@@ -55,8 +55,15 @@ if (caixa && C && L) {
     let frase = 'Entre na conta para ligar o backup. Os lançamentos continuam neste aparelho.';
     if (problema) frase = problema;
     else if (uid && atual && atual.user && uid === atual.user.id) {
+      const fila = C.lerFila(localStorage, uid);
       const hora = quando(localStorage.getItem(ULTIMA));
-      frase = hora ? 'Backup ligado. Última cópia: ' + hora : 'Backup ligado. A primeira cópia sai no próximo lançamento salvo.';
+      if (fila.estado === 'pendente' || fila.estado === 'enviando') {
+        frase = fila.estado === 'enviando' ? 'Enviando o backup da conta.' : 'Backup pendente. A cópia sai de novo em seguida.';
+      } else if (fila.estado === 'erro' || fila.estado === 'ambiguo' || fila.estado === 'conflito' || fila.estado === 'bloqueado') {
+        frase = C.textoEstado(fila);
+      } else {
+        frase = hora ? 'Backup ligado. Última cópia: ' + hora : 'Backup ligado. A primeira cópia sai no próximo lançamento salvo.';
+      }
     } else if (atual && atual.user && !uid) {
       frase = 'O backup da conta ainda não ligou. Os lançamentos continuam neste aparelho.';
     }
@@ -74,11 +81,13 @@ if (caixa && C && L) {
       origemOk: origemOk(),
       online: navigator.onLine !== false,
       manual: modo === true,
-      retomada: modo === 'retomada'
+      retomada: modo === 'retomada',
+      abertura: modo === 'abertura'
     });
     if (localStorage.getItem(C.KEY) !== antes) {
-      if (antes == null) localStorage.removeItem(C.KEY);
-      else localStorage.setItem(C.KEY, antes);
+      C.anotarMudanca(localStorage, atual.user.id);
+      clearTimeout(espera);
+      espera = setTimeout(() => { enviar(false); }, 800);
     }
     if (r && r.enviou) localStorage.setItem(ULTIMA, new Date().toISOString());
     await pintar();
@@ -108,8 +117,10 @@ if (caixa && C && L) {
     }
     if (copia.vazio) C.anotarMudanca(localStorage, atual.user.id);
     else if (C.lerBase(localStorage, atual.user.id) == null && copia.revisao) C.registrarCopiaAceita(localStorage, atual.user.id, copia.documento, copia.revisao);
+    C.retomarFila(localStorage, atual.user.id, { abertura: true });
     await pintar();
-    if (copia.vazio) await enviar(true);
+    const fila = C.lerFila(localStorage, atual.user.id);
+    if (copia.vazio || fila.estado === 'pendente' || fila.estado === 'ambiguo') await enviar(copia.vazio ? true : 'abertura');
   }
 
   document.getElementById('btn-copia-previa').addEventListener('click', async () => {
