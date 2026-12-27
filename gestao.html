@@ -65,7 +65,10 @@ body.ux .ux-chips button.ativo{background:var(--pri);color:#fff}
 body.ux .ux-duas{display:grid;gap:8px}
 @media(min-width:800px){body.ux .ux-duas{grid-template-columns:1fr 1fr}}
 body.ux .ux-priv{background:#f4f6f9}
-body.ux .topbar{background:#0f5c4a}
+body.ux .topbar{background:var(--pri)}
+.marca-logo{width:72px;height:72px;object-fit:contain;border-radius:16px;margin:0 auto 12px;display:block;background:#fff;border:2px solid var(--acc)}
+.marca-logo-topo{width:28px;height:28px;object-fit:contain;border-radius:8px;background:#fff}
+.marca-rodape{text-align:center;margin-top:14px}
 body.ux .logo{background:#f2b134;color:#0f5c4a}
 #instalar-gestao{margin:0 0 12px}
 #instalar-gestao .btn{margin-top:8px}
@@ -101,7 +104,7 @@ body.gestao-instalada .ux-voltar-txt{display:none}
 </head>
 <body class="ux">
 <header class="topbar ux-top">
-  <div class="brand"><span class="logo">FZ</span><div><strong>Folha Zero · Gestão</strong><small>Acompanhe os carros da empresa</small></div></div>
+  <div class="brand"><span class="logo">FZ</span><img id="marca-logo-topo" class="marca-logo-topo hidden" src="icons/icon-gestao-192.png" alt=""><div><strong id="marca-topo">Folha Zero · Gestão</strong><small>Acompanhe os carros da empresa</small></div></div>
   <span id="chip-modo" class="ux-chip">Ao vivo</span>
   <span id="chip-papel" class="ux-chip"></span>
   <a class="ux-voltar-txt" href="index.html">Voltar ao app</a>
@@ -114,19 +117,19 @@ body.gestao-instalada .ux-voltar-txt{display:none}
     <p class="hint" id="instalar-iphone">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
   </div>
   <section id="tela-entrada" class="card ux-centro">
-    <h2>Entrar na Gestão</h2>
-    <p class="hint">Entre com o Google ou com e-mail e senha.</p>
+    <img id="marca-logo" class="marca-logo hidden" src="icons/icon-gestao-192.png" alt="">
+    <h2 id="marca-titulo">Entrar na Gestão</h2>
+    <p class="hint" id="marca-nome">Use o e-mail do convite e o código de acesso.</p>
     <p id="st-entrada" class="hint"></p>
     <p id="st-carregando" class="carregando" hidden>Carregando a Gestão...</p>
-    <button type="button" class="btn primary big" id="btn-google">Entrar com Google</button>
     <form id="form-entrar">
-      <label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label>
-      <label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label>
+      <label>Digite seu e-mail<input id="acesso-email" type="email" autocomplete="username" inputmode="email"></label>
+      <label>Código de acesso<input id="acesso-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
       <button type="submit" class="btn primary big" id="btn-entrar">Entrar</button>
-      <button type="button" class="btn ghost" id="btn-criar">Criar conta</button>
-      <button type="button" class="btn ghost" id="btn-senha">Esqueci minha senha</button>
     </form>
+    <button type="button" class="btn ghost big" id="btn-google">Entrar com Google</button>
     <p id="st-login" class="hint"></p>
+    <p class="hint marca-rodape">Folha Zero Gestão</p>
     <p class="hint">A demonstração fica só neste navegador e não altera o banco.</p>
     <button type="button" class="btn ghost big" id="btn-demo-entrada">Ver demonstração com dados de exemplo</button>
   </section>

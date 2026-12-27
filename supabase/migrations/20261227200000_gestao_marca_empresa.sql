@@ -47,6 +47,42 @@ end $$;
 
 alter table public.painel_empresas alter column slug set not null;
 
+create or replace function private.painel_empresas_preencher_slug()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  base text;
+  candidato text;
+  n int;
+begin
+  if new.slug is null or pg_catalog.btrim(new.slug) = '' then
+    base := private.painel_slug_empresa(new.nome);
+    if base is null or base = '' then base := 'empresa'; end if;
+    candidato := base;
+    n := 2;
+    while exists (
+      select 1 from public.painel_empresas e
+      where e.slug = candidato and e.id is distinct from new.id
+    ) loop
+      candidato := base || '-' || n::text;
+      n := n + 1;
+    end loop;
+    new.slug := candidato;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.painel_empresas_preencher_slug() from public, anon, authenticated;
+
+drop trigger if exists painel_empresas_slug_padrao on public.painel_empresas;
+create trigger painel_empresas_slug_padrao
+before insert or update of nome, slug on public.painel_empresas
+for each row execute procedure private.painel_empresas_preencher_slug();
+
 do $$
 begin
   if not exists (

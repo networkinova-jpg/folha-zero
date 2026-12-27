@@ -154,6 +154,22 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
     </section>
     <section id="tela-empresas" class="card hidden">
       <h2>Empresas</h2>
+      <div class="card" id="marca-empresa-painel">
+        <h3>Marca da empresa</h3>
+        <p class="hint">O Dono escolhe o logo e a cor. O link da Gestão abre com essa marca.</p>
+        <label>Empresa<select id="marca-empresa"></select></label>
+        <label>Endereço curto<input id="marca-slug" autocomplete="off"></label>
+        <label>Cor principal<input id="marca-cor" type="color" value="#0f5c4a"></label>
+        <label>Logo da empresa<input id="marca-logo-arquivo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <button type="button" class="btn primary big" id="btn-marca-salvar">Salvar marca</button>
+        <p id="st-marca" class="hint"></p>
+        <div class="card" id="link-gestao-card">
+          <h3>Link da Gestão da sua empresa</h3>
+          <p id="link-gestao-texto" class="hint"></p>
+          <button type="button" class="btn primary" id="btn-link-copiar">Copiar</button>
+          <button type="button" class="btn ghost" id="btn-link-whatsapp">Enviar no WhatsApp</button>
+        </div>
+      </div>
       <form id="form-empresa">
         <label>Nome da empresa<input id="emp-nome" autocomplete="off"></label>
         <label>E-mail do gerente<input id="emp-email" type="email" autocomplete="off"></label>

@@ -3,10 +3,12 @@ import { FOLHA_ZERO_TESTE } from './acesso-teste-config.js';
 import './login-google.js';
 import './acesso-senha.js';
 import './admin-painel-logica.js';
+import './gestao-marca.js';
 
 const L = globalThis.FolhaLoginGoogle;
 const S = globalThis.FolhaAcessoSenha;
 const R = globalThis.FolhaPainelLogica;
+const M = globalThis.FolhaGestaoMarca;
 const $ = (id) => document.getElementById(id);
 let telaAtual = 'inicio';
 let supabaseAtual = null;
@@ -198,7 +200,6 @@ async function carregar(supabase) {
   if (!empresasR.ok) return mostrar(empresasR.tipo);
   cacheListas.empresas = empresasR.data || [];
   desenharEmpresas(supabase);
-  desenharConviteGestor(convites);
   desenharLicencas(supabase);
   const pessoasR = await chamar('painel_listar_pessoas');
   if (!pessoasR.ok) return mostrar(pessoasR.tipo);
@@ -207,6 +208,7 @@ async function carregar(supabase) {
   const convitesR = await chamar('painel_listar_convites');
   if (!convitesR.ok) return mostrar(convitesR.tipo);
   const convites = convitesR.data;
+  desenharConviteGestor(convites);
   const caixaConvites = $('lista-convites');
   caixaConvites.replaceChildren();
   if (!(convites || []).length) vazio(caixaConvites, 'Nenhum convite ainda. Crie um código e envie você mesmo.');
@@ -341,7 +343,98 @@ function desenharConviteGestor(convites) {
   });
 }
 
+function origemPainel() {
+  return window.location.origin + window.location.pathname.replace(/admin\.html$/, '').replace(/\/admin\/?$/, '/');
+}
+
+function empresaMarcaAtual() {
+  const id = $('marca-empresa') && $('marca-empresa').value;
+  return (cacheListas.empresas || []).find((item) => item.id === id) || null;
+}
+
+function atualizarLinkGestao() {
+  const item = empresaMarcaAtual();
+  const worker = location.pathname === '/admin' || /\/admin$/.test(location.pathname);
+  const link = item ? M.linkGestao(origemPainel(), item.slug || M.slugLimpo(item.nome), worker) : '';
+  texto('link-gestao-texto', link || 'Escolha a empresa para ver o link.');
+  if ($('marca-slug') && item) $('marca-slug').value = item.slug || M.slugLimpo(item.nome);
+  if ($('marca-cor') && item && M.corOk(item.cor)) $('marca-cor').value = item.cor;
+}
+
+function desenharMarca(supabase) {
+  const sel = $('marca-empresa');
+  if (!sel) return;
+  const atual = sel.value;
+  sel.replaceChildren();
+  (cacheListas.empresas || []).filter((item) => R.empresaAceita(item.nome)).forEach((item) => {
+    const op = document.createElement('option');
+    op.value = item.id;
+    op.textContent = item.nome || 'Sem nome';
+    sel.appendChild(op);
+  });
+  if (atual) sel.value = atual;
+  atualizarLinkGestao();
+  if (sel && !sel.dataset.ligado) {
+    sel.dataset.ligado = '1';
+    sel.addEventListener('change', atualizarLinkGestao);
+  }
+  const salvar = $('btn-marca-salvar');
+  if (salvar && !salvar.dataset.ligado) {
+    salvar.dataset.ligado = '1';
+    salvar.addEventListener('click', () => salvarMarca(supabaseAtual || supabase));
+  }
+  const copiar = $('btn-link-copiar');
+  if (copiar && !copiar.dataset.ligado) {
+    copiar.dataset.ligado = '1';
+    copiar.addEventListener('click', async () => {
+      const link = $('link-gestao-texto').textContent;
+      try { await navigator.clipboard.writeText(link); texto('st-marca', 'Link copiado.'); }
+      catch (_) { texto('st-marca', link); }
+    });
+  }
+  const zap = $('btn-link-whatsapp');
+  if (zap && !zap.dataset.ligado) {
+    zap.dataset.ligado = '1';
+    zap.addEventListener('click', () => {
+      const link = $('link-gestao-texto').textContent;
+      window.open('https://wa.me/?text=' + encodeURIComponent('Link da Gestão: ' + link), '_blank', 'noopener');
+    });
+  }
+}
+
+async function salvarMarca(supabase) {
+  const item = empresaMarcaAtual();
+  if (!item) { texto('st-marca', 'Escolha a empresa.'); return; }
+  const slug = M.slugLimpo($('marca-slug').value || item.nome);
+  const cor = $('marca-cor').value;
+  const arquivo = $('marca-logo-arquivo') && $('marca-logo-arquivo').files && $('marca-logo-arquivo').files[0];
+  if (arquivo) {
+    if (arquivo.size > 307200) { texto('st-marca', 'O logo precisa ter até 300 KB.'); return; }
+    if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) { texto('st-marca', 'Use um logo PNG, JPG ou WEBP.'); return; }
+  }
+  if (!supabase) {
+    item.slug = slug;
+    item.cor = cor;
+    if (arquivo) item.logo_path = 'icons/logo-oficina-exemplo.png';
+    texto('st-marca', 'Marca de exemplo salva neste navegador.');
+    atualizarLinkGestao();
+    return;
+  }
+  let logoPath = item.logo_path || null;
+  if (arquivo) {
+    const ext = arquivo.type === 'image/png' ? 'png' : arquivo.type === 'image/webp' ? 'webp' : 'jpg';
+    logoPath = slug + '/logo.' + ext;
+    const envio = await supabase.storage.from('gestao-logos').upload(logoPath, arquivo, { upsert: true, contentType: arquivo.type });
+    if (envio.error) { texto('st-marca', 'O logo não foi enviado. Confira o tamanho e o tipo do arquivo.'); return; }
+  }
+  const r = await chamar('painel_gravar_marca', { p_empresa: item.id, p_slug: slug, p_logo_path: logoPath, p_cor: cor });
+  if (!r.ok) { texto('st-marca', 'A marca não foi salva agora.'); return; }
+  texto('st-marca', 'Marca salva.');
+  await carregar(supabase);
+}
+
 function desenharEmpresas(supabase) {
+  desenharMarca(supabase);
   const caixa = $('lista-empresas');
   caixa.replaceChildren();
   const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome));
@@ -496,7 +589,7 @@ function abrirDemoPainel() {
   const aviso = $('st-demo-painel');
   if (aviso) aviso.classList.remove('hidden');
   cacheListas.empresas = [
-    { id: 'emp-demo', nome: 'Oficina Exemplo', status: 'ativo', gerente_email: 'gestor@example.invalid', licenca_validade: '2027-03-31' },
+    { id: 'emp-demo', nome: 'Oficina Exemplo', slug: 'oficina-exemplo', cor: '#1d4e89', logo_path: 'icons/logo-oficina-exemplo.png', status: 'ativo', gerente_email: 'gestor@example.invalid', licenca_validade: '2027-03-31' },
     { id: 'emp-demo-2', nome: 'Vidro Norte', status: 'ativo', gerente_email: 'norte@example.invalid', licenca_validade: '' }
   ];
   cacheListas.avulsos = [{ nome: 'Ana Souza', email: 'ana@example.invalid', licenca_status: 'ativa', licenca_validade: '2027-01-15' }];

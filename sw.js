@@ -1,5 +1,5 @@
-const CACHE = 'folha-zero-v26f';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './persistencia.js', './acesso.js', './copia-conta.bundle.js', './oficial-conta.bundle.js', './folha-zero-config.js', './manifest.webmanifest', './manifest-gestao.webmanifest', './manifest-gestao-worker.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-gestao-192.png', './icons/icon-gestao-512.png', './vendor/jspdf.umd.min.js', './vendor/jsQR.js', './admin.html', './admin-painel.bundle.js', './gestao.html', './gestao-producao.bundle.js'];
+const CACHE = 'folha-zero-v27';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './persistencia.js', './acesso.js', './copia-conta.bundle.js', './oficial-conta.bundle.js', './folha-zero-config.js', './manifest.webmanifest', './manifest-gestao.webmanifest', './manifest-gestao-worker.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-gestao-192.png', './icons/icon-gestao-512.png', './vendor/jspdf.umd.min.js', './vendor/jsQR.js', './admin.html', './admin-painel.bundle.js', './gestao.html', './gestao-producao.bundle.js', './gestao-marca.js', './icons/logo-oficina-exemplo.png'];
 self.addEventListener('install', e => {
   // cache: 'reload' evita pegar arquivos velhos do cache HTTP ao instalar a versão nova
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

@@ -4,10 +4,12 @@ import './login-google.js';
 import './acesso-senha.js';
 import './gestao-producao-logica.js';
 import './gestao-tela.js';
+import './gestao-marca.js';
 
 const G = globalThis.FolhaLoginGoogle;
 const S = globalThis.FolhaAcessoSenha;
 const T = globalThis.FolhaGestaoTela;
+const M = globalThis.FolhaGestaoMarca;
 const $ = (id) => document.getElementById(id);
 const CHAVE_APARELHO = 'folhazero_teste_dispositivo';
 
@@ -19,6 +21,7 @@ let dados = null;
 let filtro = { equipe: '', prestador: '', setor: '', situacao: '', busca: '' };
 let equipeAberta = '';
 let toastTimer = 0;
+let marcaAtual = M.GENERICA;
 
 function texto(id, valor) {
   const el = $(id);
@@ -825,29 +828,43 @@ $('btn-google').addEventListener('click', async () => {
   const r = await G.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
   if (!r.ok) texto('st-entrada', 'O Google desta página ainda depende do endereço de retorno autorizado no projeto.');
 });
+function emailLimpo(valor) {
+  return String(valor || '').trim().toLowerCase();
+}
+
 $('form-entrar').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const supabase = cliente();
   if (!supabase) return;
-  const r = await S.entrar(supabase, $('acesso-email').value, $('acesso-senha').value);
-  $('acesso-senha').value = '';
-  texto('st-login', r.mensagem);
-  if (r.ok && r.motivo === 'entrou') { estado.sessao = true; supabaseAtual = supabase; await conferir(); }
-});
-$('btn-criar').addEventListener('click', async () => {
-  const supabase = cliente();
-  if (!supabase) return;
-  G.guardarVolta(window.location);
-  const r = await S.criarConta(supabase, $('acesso-email').value, $('acesso-senha').value, window.location);
-  $('acesso-senha').value = '';
-  texto('st-login', r.mensagem);
-});
-$('btn-senha').addEventListener('click', async () => {
-  const supabase = cliente();
-  if (!supabase) return;
-  G.guardarVolta(window.location);
-  const r = await S.recuperarSenha(supabase, $('acesso-email').value, window.location);
-  texto('st-login', r.mensagem);
+  const email = emailLimpo($('acesso-email').value);
+  const codigo = String($('acesso-codigo').value || '').replace(/\D/g, '');
+  if (!email || email.indexOf('@') < 1) { texto('st-login', 'Digite o e-mail do convite.'); return; }
+  if (codigo.length !== 6) { texto('st-login', 'Digite o código de acesso de 6 números.'); return; }
+  const cfg = FOLHA_ZERO_TESTE || {};
+  let hashed = '';
+  try {
+    const resposta = await fetch(String(cfg.url || '').replace(/\/$/, '') + '/functions/v1/gestao-entrar-codigo', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: cfg.publishableKey || '' },
+      body: JSON.stringify({ email: email, codigo: codigo })
+    });
+    const dadosCodigo = await resposta.json();
+    if (!resposta.ok || !dadosCodigo || !dadosCodigo.hashed_token) {
+      texto('st-login', dadosCodigo && dadosCodigo.motivo === 'bloqueado'
+        ? 'Muitas tentativas. Espere um pouco e peça um código novo ao Dono.'
+        : 'E-mail ou código inválido. Peça o código ao Dono.');
+      return;
+    }
+    hashed = dadosCodigo.hashed_token;
+  } catch (_) {
+    texto('st-login', 'Não foi possível conferir o código agora.');
+    return;
+  }
+  const { error } = await supabase.auth.verifyOtp({ token_hash: hashed, type: 'magiclink' });
+  if (error) { texto('st-login', 'Não foi possível entrar agora. Peça um código novo ao Dono.'); return; }
+  estado.sessao = true;
+  supabaseAtual = supabase;
+  await conferir();
 });
 $('filtro-equipe').addEventListener('change', () => { filtro.equipe = $('filtro-equipe').value; desenhar(); });
 $('filtro-prestador').addEventListener('change', () => { filtro.prestador = $('filtro-prestador').value; desenhar(); });
@@ -935,5 +952,54 @@ function prepararInstalacao() {
   }
 }
 
+function aplicarMarca(marca) {
+  marcaAtual = marca || M.GENERICA;
+  document.documentElement.style.setProperty('--acc', marcaAtual.generica ? '#f2b134' : marcaAtual.cor);
+  const logo = $('marca-logo');
+  const logoTopo = $('marca-logo-topo');
+  if (logo) {
+    logo.src = marcaAtual.logoUrl;
+    logo.alt = marcaAtual.nome;
+    logo.classList.toggle('hidden', !!marcaAtual.generica);
+  }
+  if (logoTopo) {
+    logoTopo.src = marcaAtual.logoUrl;
+    logoTopo.alt = marcaAtual.nome;
+    logoTopo.classList.toggle('hidden', !!marcaAtual.generica);
+  }
+  texto('marca-nome', marcaAtual.generica ? 'Use o e-mail do convite e o código de acesso.' : marcaAtual.nome);
+  texto('marca-topo', 'Folha Zero · Gestão');
+  document.title = marcaAtual.generica ? 'Folha Zero Gestao' : marcaAtual.nome + ' · Folha Zero Gestão';
+  const apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (apple) apple.setAttribute('content', marcaAtual.generica ? 'FZ Gestao' : marcaAtual.nome.slice(0, 12));
+  const theme = document.querySelector('meta[name="theme-color"]');
+  if (theme) theme.setAttribute('content', '#0f5c4a');
+  const icone = document.querySelector('link[rel="apple-touch-icon"]');
+  if (icone) icone.setAttribute('href', marcaAtual.logoUrl);
+  const man = $('manifest-gestao');
+  if (man) {
+    const inicio = location.pathname.indexOf('/gestao/') >= 0
+      ? './gestao/' + marcaAtual.slug
+      : './gestao.html' + (marcaAtual.slug ? '?e=' + marcaAtual.slug : '');
+    const blob = new Blob([JSON.stringify(M.manifesto(marcaAtual, inicio))], { type: 'application/manifest+json' });
+    man.href = URL.createObjectURL(blob);
+  }
+}
+
+async function carregarMarca() {
+  const slug = M.slugDaPagina(window.location);
+  if (!slug) { aplicarMarca(M.GENERICA); return; }
+  const local = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? M.marcaExemplo(slug) : null;
+  const supabase = cliente();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc('gestao_marca_por_slug', { p_slug: slug });
+      if (!error && data) { aplicarMarca(M.marcaPublica(Object.assign({ slug: slug }, data), FOLHA_ZERO_TESTE.url)); return; }
+    } catch (_) {}
+  }
+  if (local) { aplicarMarca(M.marcaPublica(local, '')); return; }
+  aplicarMarca(M.GENERICA);
+}
+
 prepararInstalacao();
-iniciar();
+carregarMarca().finally(() => { iniciar(); });
