@@ -21765,7 +21765,7 @@ ${suffix}`;
     if ($("dica-instalar-gestao")) $("dica-instalar-gestao").classList.toggle("hidden", !(gestor || dono));
     texto("conta-papel", papelDaConta(dono, gestor));
     caixa.classList.toggle("hidden", !gestor && !dono);
-    if (card) card.classList.toggle("hidden", gestor || dono);
+    if (card) card.classList.toggle("hidden", gestor && !dono);
     if (dono && gestor) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio e tamb\xE9m gere uma empresa.");
     else if (dono) texto("conta-papel-texto", "Voc\xEA \xE9 o propriet\xE1rio. A Gest\xE3o aparece para quem for gestor de uma empresa. Convide o gestor pelo e-mail no Painel.");
     else if (gestor) texto("conta-papel-texto", "Voc\xEA gere " + (posicao && posicao.empresa_nome || "uma empresa") + ". A Gest\xE3o fica dispon\xEDvel abaixo.");
