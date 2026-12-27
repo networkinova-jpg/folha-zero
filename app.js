@@ -311,14 +311,13 @@ function show(view) {
 }
 document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { if (b.dataset.view === 'lancar' && !$('#f-id').value && bloqueadoNovo()) return; show(b.dataset.view); });
 function currentView() { const v = document.querySelector('.view.active'); return v ? v.id.replace('view-', '') : 'painel'; }
-function renderBrand() { const b = document.getElementById('brand-sub'); if (b) b.textContent = DB.settings.operador ? `${DB.settings.operador} · ${DB.settings.setorOperador || 'Tapeçaria'}` : 'Cadastre seu nome na aba Empresas'; }
+function renderBrand() { const b = document.getElementById('brand-sub'); if (b) b.textContent = DB.settings.operador ? `${DB.settings.operador} · ${DB.settings.setorOperador || 'Tapeçaria'}` : 'Cadastre seu nome na aba Conta'; }
 function render(view = currentView()) {
   DB.entries.forEach(normEntry);
   renderBrand();
   if (view === 'painel') renderPainel();
   if (view === 'lista') renderLista();
   if (view === 'folha') renderFolha();
-  if (view === 'ajustes') renderAjustes();
   if (view === 'conta') { renderAjustes(); renderImpostos(); }
   if (view === 'lancar') atualizaValorPadraoBtn();
   if (view === 'relatorios') { if (RSUB === 'mes') renderRelMes(); else renderRelatorios(); }
@@ -1044,11 +1043,11 @@ function renderAjustes() {
   $('#s-contador-hint').classList.toggle('hidden', !CONTADOR_URL);
   const aviso = $('#s-nuvem-info');
   const associada = !!localStorage.getItem('folhazero_conta_vinculo');
-  if (aviso) aviso.textContent = MODO_TESTE
+  if (aviso && !document.getElementById('st-copia-conta')) aviso.textContent = MODO_TESTE
     ? 'O backup do aplicativo publicado continua desligado. Neste site isolado, a cópia automática envia só a chave de teste depois de uma alteração salva.'
     : textoCopiaConta(associada);
   const sobre = $('#s-sobre-copia');
-  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 25. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
+  if (sobre && !MODO_TESTE) sobre.textContent = 'Folha Zero versão 26. Os lançamentos continuam salvos neste aparelho. ' + textoCopiaConta(associada) + ' Ela não protege o que ainda não foi enviado. Faça backup com frequência.';
   renderAcesso();
   fillSelect($('#s-setor-op'), SETORES); $('#s-setor-op').value = DB.settings.setorOperador || 'Tapeçaria';
   $('#s-valores').innerHTML = EMPRESAS.map(e => `<div class="valrow"><span>${esc(e)}</span><input type="text" inputmode="decimal" autocomplete="off" data-emp="${esc(e)}" value="${valorInput(DB.settings.valorPadrao[e])}" placeholder="sem padrão"></div>`).join('');
@@ -1495,7 +1494,7 @@ async function boasVindas() {
   const r = await modal('Bem-vindo ao Folha Zero', `<p>Antes de começar, digite seu nome. Ele sai no cabeçalho e na assinatura do Operador da folha.</p>
     <label>Seu nome<input type="text" id="bv-nome" autocomplete="off" spellcheck="false" placeholder="Nome e sobrenome"></label>
     <label>Seu setor<select id="bv-setor">${opts}</select></label>
-    <p class="hint">Dá para mudar depois na aba Empresas, no quadro Operador.</p>`,
+    <p class="hint">Dá para mudar depois na aba Conta, no quadro Operador.</p>`,
     [{ label: 'Começar', cls: 'primary', validate: () => { if (!$('#bv-nome').value.trim()) { toast('Digite seu nome'); return false; } return true; }, collect: () => ({ nome: $('#bv-nome').value.trim(), setor: $('#bv-setor').value }) }]);
   if (r && r.nome) { DB.settings.operador = r.nome; DB.settings.setorOperador = r.setor || 'Tapeçaria'; if (!DB.settings.trialInicio) DB.settings.trialInicio = new Date().toISOString(); save(); render(); toast('Tudo pronto, ' + r.nome.split(' ')[0]); }
 }

@@ -162,6 +162,7 @@ async function carregar(supabase) {
   if (!empresasR.ok) return mostrar(empresasR.tipo);
   cacheListas.empresas = empresasR.data || [];
   desenharEmpresas(supabase);
+  desenharConviteGestor(convites);
   desenharLicencas(supabase);
   const pessoasR = await chamar('painel_listar_pessoas');
   if (!pessoasR.ok) return mostrar(pessoasR.tipo);
@@ -260,6 +261,41 @@ function acoesAvulso(supabase, item) {
   acoes.appendChild(botao('Suspender', () => agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'suspenso' })));
   acoes.appendChild(botao('Revogar', () => agir(supabase, 'painel_situacao_avulso', { p_user: item.user_id, p_status: 'revogado' })));
   return acoes;
+}
+
+function rotuloConvite(status) {
+  if (status === 'aceito') return 'aceito';
+  if (status === 'rascunho') return 'enviado';
+  return status || 'sem status';
+}
+
+function desenharConviteGestor(convites) {
+  const select = $('gestor-empresa');
+  const lista = $('lista-gestor');
+  if (select) {
+    const atual = select.value;
+    select.replaceChildren();
+    (cacheListas.empresas || []).filter((item) => R.empresaAceita(item.nome)).forEach((item) => {
+      const opcao = document.createElement('option');
+      opcao.value = item.id;
+      opcao.textContent = item.nome || 'Sem nome';
+      select.appendChild(opcao);
+    });
+    if (atual) select.value = atual;
+  }
+  if (!lista) return;
+  lista.replaceChildren();
+  const gestores = (convites || []).filter((item) => item.tipo === 'gerente');
+  if (!gestores.length) vazio(lista, 'Nenhum convite de gestor ainda.');
+  gestores.forEach((item) => {
+    const bloco = cartao();
+    const nome = document.createElement('b');
+    nome.textContent = item.email || 'Sem e-mail';
+    bloco.appendChild(nome);
+    bloco.appendChild(selo(rotuloConvite(item.status)));
+    bloco.appendChild(linha([item.codigo || '']));
+    lista.appendChild(bloco);
+  });
 }
 
 function desenharEmpresas(supabase) {
@@ -405,6 +441,8 @@ function abrirDemoPainel() {
   texto('n-alertas', '4');
   const aviso = $('st-demo-painel');
   if (aviso) aviso.classList.remove('hidden');
+  cacheListas.empresas = [{ id: 'emp-demo', nome: 'Oficina Exemplo', status: 'ativo' }];
+  desenharConviteGestor([{ email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }]);
 }
 
 async function iniciar() {
@@ -455,6 +493,25 @@ $('form-convite').addEventListener('submit', async (ev) => {
   });
   if (!criado.ok) return mostrar(criado.tipo);
   texto('st-convite', 'Convite em rascunho. Código: ' + (criado.data && criado.data.codigo));
+  await carregar(supabase);
+});
+if ($('form-gestor')) $('form-gestor').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (demoPainel()) {
+    texto('st-gestor', 'Exemplo local. Convite enviado para o gestor.');
+    return;
+  }
+  const supabase = supabaseAtual;
+  if (!supabase) return;
+  const empresa = $('gestor-empresa') && $('gestor-empresa').value;
+  if (!empresa) { texto('st-gestor', 'Escolha a empresa do gestor.'); return; }
+  const criado = await criarChamada(supabase)('painel_criar_convite', {
+    p_email: $('gestor-email').value,
+    p_tipo: 'gerente',
+    p_empresa: empresa
+  });
+  if (!criado.ok) return mostrar(criado.tipo);
+  texto('st-gestor', 'Convite enviado. Código: ' + (criado.data && criado.data.codigo) + '. O status fica enviado até o gestor aceitar.');
   await carregar(supabase);
 });
 $('form-empresa').addEventListener('submit', async (ev) => {

@@ -103,6 +103,17 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         <div class="ux-kpi"><b id="n-alertas">0</b><span>Alertas</span><small style="display:block">Pedidos esperando e prazos próximos</small></div>
       </div>
       <p class="hint">Os detalhes ficam nos menus Pessoas, Licenças, Empresas e Pedidos.</p>
+      <div class="card" id="convite-gestor-painel">
+        <h3>Convidar gestor da empresa</h3>
+        <p class="hint">1. Escolha a empresa. 2. Informe o e-mail do gestor. 3. Crie o convite e envie o código. O gestor entra com esse e-mail e aceita o convite. A Gestão aparece para ele depois da sua confirmação.</p>
+        <form id="form-gestor">
+          <label>Empresa<select id="gestor-empresa"></select></label>
+          <label>E-mail do gestor<input id="gestor-email" type="email" autocomplete="off"></label>
+          <button type="submit" class="btn primary big">Criar convite do gestor</button>
+        </form>
+        <p id="st-gestor" class="hint"></p>
+        <div id="lista-gestor"></div>
+      </div>
       <span id="n-carros" class="hidden">0</span>
       <span id="n-pedidos" class="hidden">0</span>
       <span id="n-avulsos" class="hidden">0</span>

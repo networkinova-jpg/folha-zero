@@ -369,6 +369,29 @@
     return ultimo;
   }
 
+  function mesmaOrigem(storage, uid, copia) {
+    if (!copia || copia.vazio) return true;
+    if (storage.getItem(VINCULO) === uid && lerBase(storage, uid) != null) return true;
+    const local = lerDocumento(storage);
+    if (local.ok && !local.vazio && copia.documento && impressao(local.documento) === impressao(copia.documento)) return true;
+    return false;
+  }
+
+  function associarSeSeguro(storage, uid, copia) {
+    const antes = storage.getItem(KEY);
+    if (!uid) return { ok: false, motivo: 'sessao_ausente' };
+    const vinculo = storage.getItem(VINCULO);
+    if (vinculo && vinculo !== uid) return { ok: false, motivo: 'outra_conta' };
+    if (!mesmaOrigem(storage, uid, copia || { vazio: true })) return { ok: false, motivo: 'outra_origem' };
+    const r = associar(storage, uid, true, false);
+    if (storage.getItem(KEY) !== antes) {
+      if (antes == null) storage.removeItem(KEY);
+      else storage.setItem(KEY, antes);
+      return { ok: false, motivo: 'origem_alterada' };
+    }
+    return r;
+  }
+
   function restaurar(storage, documento, confirmar) {
     if (confirmar !== true) return { ok: false, escreveu: false, motivo: 'sem_confirmacao' };
     const v = aceitaEnvio(documento);
@@ -414,7 +437,7 @@
     LIMITE_BYTES, LIMITE_LANCAMENTOS, LIMITE_REVISAO, LIMITE_PAUSAS, TEXTO_CONSENTIMENTO,
     MENSAGEM_CONFLITO, MENSAGEM_SEM_BASE, MENSAGEM_AMBIGUO, MENSAGEM_GRANDE, MENSAGEM_REVISAO,
     aceitaEnvio, lerDocumento, guardarBruto, associar, podeEnviar, lerBase, gravarBase,
-    anotarMudanca, retomarFila, lerFila, registrarCopiaAceita, enviar, enviarDaBase, rodarFila, restaurar, pedirAssociacao, pedirTroca, textoNuvem, textoEstado
+    anotarMudanca, retomarFila, lerFila, registrarCopiaAceita, enviar, enviarDaBase, rodarFila, restaurar, pedirAssociacao, pedirTroca, textoNuvem, textoEstado, mesmaOrigem, associarSeSeguro, lerPropria
   };
   root.FolhaCopiaConta = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

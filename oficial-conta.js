@@ -151,6 +151,42 @@ async function carregarPosicao(supabase) {
   }
   desenharGestao();
   await mostrarPapeis(supabase);
+  await mostrarConviteGestor(supabase);
+}
+
+let conviteGestor = null;
+
+async function mostrarConviteGestor(supabase) {
+  const caixa = $('convite-gestor');
+  if (!caixa) return;
+  caixa.classList.add('hidden');
+  if (demoConta === 'gestor-convite') {
+    conviteGestor = { pendente: true, codigo: 'demo', empresa_nome: 'Oficina Exemplo' };
+  } else if (!supabase || demoConta) {
+    return;
+  } else {
+    try { conviteGestor = await rpc(supabase, 'painel_meu_convite_gestor'); }
+    catch (_) { conviteGestor = null; }
+  }
+  if (!conviteGestor || !conviteGestor.pendente) return;
+  caixa.classList.remove('hidden');
+  texto('convite-gestor-texto', 'Você foi convidado para ser gestor da empresa ' + (conviteGestor.empresa_nome || '') + '. Depois de aceitar, o Dono confirma e o botão Gestão aparece aqui.');
+}
+
+async function aceitarConviteGestor() {
+  if (demoConta === 'gestor-convite') {
+    texto('gestao-status', 'Convite aceito. O Dono ainda precisa confirmar. Depois disso o botão Gestão aparece.');
+    return;
+  }
+  const supabase = cliente();
+  if (!supabase || !conviteGestor || !conviteGestor.codigo) return;
+  try {
+    await rpc(supabase, 'painel_aceitar_convite', { p_codigo: conviteGestor.codigo });
+    texto('gestao-status', 'Convite aceito. O Dono ainda precisa confirmar. Depois disso o botão Gestão aparece.');
+    $('convite-gestor').classList.add('hidden');
+  } catch (_) {
+    texto('gestao-status', 'Não foi possível aceitar o convite de gestor agora.');
+  }
 }
 
 async function mostrarPapeis(supabase) {
@@ -175,7 +211,7 @@ async function mostrarPapeis(supabase) {
   caixa.classList.toggle('hidden', !gestor && !dono);
   if (card) card.classList.toggle('hidden', gestor || dono);
   if (dono && gestor) texto('conta-papel-texto', 'Você é o proprietário e também gere uma empresa.');
-  else if (dono) texto('conta-papel-texto', 'Você é o proprietário. O painel fica disponível abaixo.');
+  else if (dono) texto('conta-papel-texto', 'Você é o proprietário. A Gestão aparece para quem for gestor de uma empresa. Convide o gestor pelo e-mail no Painel.');
   else if (gestor) texto('conta-papel-texto', 'Você gere ' + ((posicao && posicao.empresa_nome) || 'uma empresa') + '. A Gestão fica disponível abaixo.');
   else texto('conta-papel-texto', '');
 }
@@ -408,6 +444,9 @@ function aplicarDemo() {
   } else if (demoConta === 'aceito') {
     posicao = { papel: 'prestador', status: 'ativo', empresa_nome: 'Oficina Exemplo', equipe_nome: 'Tapeçaria' };
     convite = null;
+  } else if (demoConta === 'gestor-convite') {
+    posicao = { papel: 'nenhum' };
+    convite = null;
   } else if (demoConta === 'convite') {
     posicao = { papel: 'nenhum' };
     convite = { pendente: true, codigo: 'demo', equipe_nome: 'Tapeçaria', empresa_nome: 'Oficina Exemplo' };
@@ -417,6 +456,7 @@ function aplicarDemo() {
   }
   desenharGestao();
   mostrarPapeis(null);
+  mostrarConviteGestor(null);
   return true;
 }
 
@@ -447,6 +487,7 @@ async function iniciar() {
   const form = $('form-lanc');
   if (form) form.addEventListener('submit', bloquearNovo, true);
   if ($('btn-gestao-aceitar')) $('btn-gestao-aceitar').addEventListener('click', aceitarConvite);
+  if ($('btn-aceitar-gestor')) $('btn-aceitar-gestor').addEventListener('click', aceitarConviteGestor);
   if ($('btn-gestao-consentir')) $('btn-gestao-consentir').addEventListener('click', consentir);
   if ($('btn-gestao-revogar')) $('btn-gestao-revogar').addEventListener('click', revogar);
   if ($('btn-gestao-aparelho')) $('btn-gestao-aparelho').addEventListener('click', async () => {

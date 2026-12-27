@@ -6,18 +6,17 @@ import './copia-conta.js';
 const C = globalThis.FolhaCopiaConta;
 const L = globalThis.FolhaLoginGoogle;
 const caixa = document.getElementById('copia-conta');
+const ULTIMA = 'folhazero_conta_ultima';
 if (caixa && C && L) {
   caixa.innerHTML = [
-    '<p class="hint" id="copia-conta-intro">O uso local não pede login. Nada é restaurado sozinho.</p>',
     '<p id="st-copia-conta" class="hint"></p>',
-    '<div class="actions">',
-    '<p class="hint">Entre na conta pelo formulário acima. Depois associe estes lançamentos.</p>',
-    '<button type="button" class="btn ghost hidden" id="btn-copia-google">Entrar com Google nesta página</button>',
-    '<button type="button" class="btn primary" id="btn-copia-associar" disabled>Associar esta conta a estes lançamentos</button>',
-    '<button type="button" class="btn ghost" id="btn-copia-trocar" hidden>Associar esta outra conta a estes lançamentos</button>',
-    '<button type="button" class="btn ghost" id="btn-copia-previa" disabled>Ver prévia da cópia da conta</button>',
-    '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar recuperação da cópia da conta</button>',
-    '</div>'
+    '<details id="copia-restaurar">',
+    '<summary>Restaurar backup neste aparelho</summary>',
+    '<p class="hint">A restauração mostra a prévia e só troca os lançamentos depois da sua confirmação.</p>',
+    '<p id="st-copia-previa" class="hint"></p>',
+    '<button type="button" class="btn ghost" id="btn-copia-previa">Ver prévia do backup da conta</button>',
+    '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar restauração neste aparelho</button>',
+    '</details>'
   ].join('');
   const texto = (valor) => { const el = document.getElementById('st-copia-conta'); if (el) el.textContent = valor; };
   let pendente = null;
@@ -42,23 +41,27 @@ if (caixa && C && L) {
     return data && data.session;
   }
 
-  async function pintar() {
+  function quando(iso) {
+    if (!iso) return '';
+    const data = new Date(iso);
+    if (Number.isNaN(data.getTime())) return '';
+    return data.toLocaleString('pt-BR');
+  }
+
+  async function pintar(problema) {
+    const aviso = document.getElementById('s-nuvem-info');
     const uid = localStorage.getItem(C.VINCULO);
     const atual = await sessao();
-    const google = document.getElementById('btn-copia-google');
-    const associar = document.getElementById('btn-copia-associar');
-    const previa = document.getElementById('btn-copia-previa');
-    const trocar = document.getElementById('btn-copia-trocar');
-    const outra = !!(atual && atual.user && uid && uid !== atual.user.id);
-    if (google) google.disabled = !origemOk();
-    if (associar) associar.disabled = !(atual && atual.user) || outra;
-    if (trocar) trocar.hidden = !outra;
-    if (previa) previa.disabled = !(atual && atual.user && uid === atual.user.id);
-    const aviso = document.getElementById('s-nuvem-info');
-    if (aviso) aviso.textContent = C.textoNuvem(!!uid);
-    if (uid && atual && atual.user) texto(C.textoEstado(C.lerFila(localStorage, atual.user.id)));
-    else if (!origemOk()) texto('Esta página só envia a cópia da conta no endereço publicado do aplicativo. Os lançamentos continuam neste aparelho.');
-    else texto(C.textoEstado(null));
+    let frase = 'Entre na conta para ligar o backup. Os lançamentos continuam neste aparelho.';
+    if (problema) frase = problema;
+    else if (uid && atual && atual.user && uid === atual.user.id) {
+      const hora = quando(localStorage.getItem(ULTIMA));
+      frase = hora ? 'Backup ligado. Última cópia: ' + hora : 'Backup ligado. A primeira cópia sai no próximo lançamento salvo.';
+    } else if (atual && atual.user && !uid) {
+      frase = 'O backup da conta ainda não ligou. Os lançamentos continuam neste aparelho.';
+    }
+    if (aviso) aviso.textContent = frase;
+    texto(frase);
   }
 
   async function enviar(modo) {
@@ -66,7 +69,7 @@ if (caixa && C && L) {
     const atual = await sessao();
     if (!supabase || !atual || !atual.user) return;
     const antes = localStorage.getItem(C.KEY);
-    await C.rodarFila(supabase, localStorage, {
+    const r = await C.rodarFila(supabase, localStorage, {
       uid: atual.user.id,
       origemOk: origemOk(),
       online: navigator.onLine !== false,
@@ -77,62 +80,69 @@ if (caixa && C && L) {
       if (antes == null) localStorage.removeItem(C.KEY);
       else localStorage.setItem(C.KEY, antes);
     }
+    if (r && r.enviou) localStorage.setItem(ULTIMA, new Date().toISOString());
     await pintar();
   }
 
-  document.getElementById('btn-copia-google').addEventListener('click', async () => {
+  async function ligarSeSeguro() {
     const supabase = cliente();
-    if (!supabase) { texto('A chave pública não está disponível. Nada foi enviado.'); return; }
-    const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => { window.location.assign(url); });
-    if (!r.ok) texto('O Google desta página ainda depende do endereço de retorno autorizado no projeto. Os lançamentos continuam neste aparelho.');
-  });
-  document.getElementById('btn-copia-associar').addEventListener('click', async () => {
     const atual = await sessao();
-    if (!atual || !atual.user) return;
-    if (!C.pedirAssociacao((mensagem) => window.confirm(mensagem))) {
-      texto('A associação não foi confirmada. Nada foi enviado.');
+    if (!supabase || !atual || !atual.user) { await pintar(); return; }
+    if (!origemOk()) {
+      await pintar('Esta página só envia o backup no endereço publicado. Os lançamentos continuam neste aparelho.');
       return;
     }
-    const r = C.associar(localStorage, atual.user.id, true, false);
-    texto(r.ok
-      ? 'Conta associada a estes lançamentos. O envio usa a revisão que este aparelho passar a conhecer.'
-      : 'Esta sessão não é a conta já associada. Nada foi enviado.');
-    if (!r.ok) return;
-    C.anotarMudanca(localStorage, atual.user.id);
-    await pintar();
-    await enviar(true);
-  });
-  document.getElementById('btn-copia-trocar').addEventListener('click', async () => {
-    const atual = await sessao();
-    if (!atual || !atual.user) return;
-    if (!C.pedirTroca((mensagem) => window.confirm(mensagem))) {
-      texto('A troca não foi confirmada. Nada foi enviado.');
+    const copia = await C.lerPropria(supabase);
+    if (!copia.ok) {
+      await pintar('Não foi possível ler o backup da conta agora. Os lançamentos continuam neste aparelho.');
       return;
     }
-    const r = C.associar(localStorage, atual.user.id, true, true);
-    if (!r.ok) { texto('A troca não foi feita. Os lançamentos continuam neste aparelho.'); return; }
-    C.anotarMudanca(localStorage, atual.user.id);
+    const r = C.associarSeSeguro(localStorage, atual.user.id, copia);
+    if (!r.ok && r.motivo === 'outra_origem') {
+      await pintar('Esta conta já tem um backup de outro aparelho. Nada foi sobrescrito. Use Restaurar backup neste aparelho se quiser trazer essa cópia.');
+      return;
+    }
+    if (!r.ok) {
+      await pintar('O backup da conta não ligou. Os lançamentos continuam neste aparelho.');
+      return;
+    }
+    if (copia.vazio) C.anotarMudanca(localStorage, atual.user.id);
+    else if (C.lerBase(localStorage, atual.user.id) == null && copia.revisao) C.registrarCopiaAceita(localStorage, atual.user.id, copia.documento, copia.revisao);
     await pintar();
-    await enviar(true);
-  });
+    if (copia.vazio) await enviar(true);
+  }
+
   document.getElementById('btn-copia-previa').addEventListener('click', async () => {
     const supabase = cliente();
+    const atual = await sessao();
+    if (!supabase || !atual) {
+      document.getElementById('st-copia-previa').textContent = 'Entre na conta para ver a prévia. Nada foi gravado.';
+      return;
+    }
     const { data, error } = await supabase.from(C.TABELA).select('revisao,documento').limit(1);
     if (error || !data || !data[0]) {
       pendente = null;
       document.getElementById('btn-copia-confirmar').disabled = true;
-      texto('Esta conta ainda não tem cópia. Nada foi gravado neste aparelho.');
+      document.getElementById('st-copia-previa').textContent = 'Esta conta ainda não tem backup. Nada foi gravado neste aparelho.';
       return;
     }
     pendente = data[0];
     document.getElementById('btn-copia-confirmar').disabled = false;
-    texto('Prévia da cópia da conta: ' + (pendente.documento.entries || []).length + ' lançamentos. Nada foi gravado.');
+    document.getElementById('st-copia-previa').textContent = 'Prévia: ' + ((pendente.documento && pendente.documento.entries) || []).length + ' lançamentos. Nada foi gravado.';
   });
   document.getElementById('btn-copia-confirmar').addEventListener('click', async () => {
     const atual = await sessao();
     if (!pendente || !atual || !atual.user) return;
+    if (!window.confirm('Restaurar o backup da conta neste aparelho? Os lançamentos atuais ficam guardados numa cópia de segurança deste aparelho.')) {
+      document.getElementById('st-copia-previa').textContent = 'A restauração não foi confirmada. Nada foi alterado.';
+      return;
+    }
     const r = C.restaurar(localStorage, pendente.documento, true);
-    if (!r.ok) { texto('A recuperação não foi feita. Os lançamentos deste aparelho continuam como estavam.'); return; }
+    if (!r.ok) {
+      document.getElementById('st-copia-previa').textContent = 'A restauração não foi feita. Os lançamentos deste aparelho continuam como estavam.';
+      return;
+    }
+    C.associar(localStorage, atual.user.id, true, true);
     C.registrarCopiaAceita(localStorage, atual.user.id, pendente.documento, pendente.revisao);
     window.location.reload();
   });
@@ -144,10 +154,5 @@ if (caixa && C && L) {
     espera = setTimeout(() => { enviar(false); }, 800);
   });
   window.addEventListener('online', () => { enviar('retomada'); });
-  const marcado = localStorage.getItem(C.VINCULO);
-  if (marcado) {
-    C.retomarFila(localStorage, marcado);
-    enviar('retomada');
-  }
-  pintar();
+  ligarSeSeguro();
 }

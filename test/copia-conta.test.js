@@ -184,11 +184,11 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
   assert.equal(conta.textoNuvem(false), 'A cópia na conta está desligada.');
   assert.equal(conta.textoNuvem(false).includes('O uso local não pede login'), false);
   assert.equal(conta.textoNuvem(true), 'A cópia na conta está ligada. Cada lançamento salvo é enviado para a conta associada.');
-  assert.equal(pagina.includes('id="copia-conta-intro"'), true);
-  assert.equal((pagina.match(/O uso local não pede login/g) || []).length, 1);
+  assert.equal(pagina.includes('Restaurar backup neste aparelho'), true);
+  assert.equal(pagina.includes('Associar esta conta a estes lançamentos'), false);
   const pintar = pagina.slice(pagina.indexOf('async function pintar'), pagina.indexOf('async function enviar'));
   assert.equal(pintar.includes("getElementById('s-nuvem-info')"), true);
-  assert.equal(pintar.includes('C.textoNuvem(!!uid)'), true);
+  assert.equal(pintar.includes('Backup ligado. Última cópia:'), true);
   assert.equal(conta.pedirAssociacao(() => false), false);
   assert.equal(conta.pedirAssociacao((mensagem) => mensagem === conta.TEXTO_CONSENTIMENTO), true);
   assert.equal(conta.pedirTroca(() => false), false);
@@ -197,12 +197,9 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
   assert.equal(troca[0].includes('Trocar a conta associada'), true);
   assert.equal(troca[0].includes(conta.TEXTO_CONSENTIMENTO), true);
   assert.equal(troca[0].includes('não são apagados'), true);
-  const associar = pagina.slice(pagina.indexOf("getElementById('btn-copia-associar').addEventListener"));
-  const trocar = pagina.slice(pagina.indexOf("getElementById('btn-copia-trocar').addEventListener"));
-  assert.equal(associar.indexOf('pedirAssociacao') < associar.indexOf('C.associar'), true);
-  assert.equal(associar.indexOf('Nada foi enviado.') < associar.indexOf('C.associar'), true);
-  assert.equal(trocar.indexOf('pedirTroca') < trocar.indexOf('C.associar'), true);
-  assert.equal(trocar.indexOf('Nada foi enviado.') < trocar.indexOf('C.associar'), true);
+  const restaurar = pagina.slice(pagina.indexOf("getElementById('btn-copia-confirmar').addEventListener"));
+  assert.equal(restaurar.indexOf('window.confirm') < restaurar.indexOf('C.restaurar'), true);
+  assert.equal(pagina.includes('associarSeSeguro'), true);
   assert.equal(pacote.includes('acesso-teste-config'), false);
   assert.equal(pacote.includes('FOLHA_ZERO_TESTE'), false);
   assert.equal(pacote.includes('folha-zero-config.js'), true);
@@ -215,11 +212,11 @@ test('o aviso acompanha a associação e os diálogos vêm antes do envio', () =
     "const CONTADOR_URL = '';"
   );
   w.eval(src);
-  w.document.querySelector('[data-view="ajustes"]').click();
+  w.document.querySelector('[data-view="conta"]').click();
   assert.equal(w.document.getElementById('s-nuvem-info').textContent, conta.textoNuvem(false));
   assert.equal(w.document.getElementById('s-sobre-copia').textContent.includes(conta.textoNuvem(false)), true);
   w.localStorage.setItem('folhazero_conta_vinculo', 'conta-a');
-  w.document.querySelector('[data-view="ajustes"]').click();
+  w.document.querySelector('[data-view="conta"]').click();
   assert.equal(w.document.getElementById('s-nuvem-info').textContent, conta.textoNuvem(true));
   assert.equal(w.document.getElementById('s-sobre-copia').textContent.includes('desligada'), false);
 });
@@ -233,8 +230,8 @@ test('o service worker novo não apaga a base e a produção não mistura o test
   assert.equal(sw.includes('folhazero_conta_base'), false);
   assert.equal(sw.includes('localStorage'), false);
   assert.equal(sw.includes('removeItem'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v25'"), true);
-  assert.equal(sw.includes('folha-zero-v24'), false);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v26'"), true);
+  assert.equal(sw.includes('folha-zero-v25'), false);
   assert.equal(index.includes('FOLHA_ZERO_MODO_TESTE'), false);
   assert.equal(index.includes('btn-backup-variavel'), false);
   assert.equal(index.includes('copia-conta.bundle.js'), true);

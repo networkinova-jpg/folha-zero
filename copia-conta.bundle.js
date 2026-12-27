@@ -574,6 +574,27 @@ var require_copia_conta = __commonJS({
         }
         return ultimo;
       }
+      function mesmaOrigem(storage, uid, copia) {
+        if (!copia || copia.vazio) return true;
+        if (storage.getItem(VINCULO) === uid && lerBase(storage, uid) != null) return true;
+        const local = lerDocumento(storage);
+        if (local.ok && !local.vazio && copia.documento && impressao(local.documento) === impressao(copia.documento)) return true;
+        return false;
+      }
+      function associarSeSeguro(storage, uid, copia) {
+        const antes = storage.getItem(KEY);
+        if (!uid) return { ok: false, motivo: "sessao_ausente" };
+        const vinculo = storage.getItem(VINCULO);
+        if (vinculo && vinculo !== uid) return { ok: false, motivo: "outra_conta" };
+        if (!mesmaOrigem(storage, uid, copia || { vazio: true })) return { ok: false, motivo: "outra_origem" };
+        const r = associar(storage, uid, true, false);
+        if (storage.getItem(KEY) !== antes) {
+          if (antes == null) storage.removeItem(KEY);
+          else storage.setItem(KEY, antes);
+          return { ok: false, motivo: "origem_alterada" };
+        }
+        return r;
+      }
       function restaurar(storage, documento, confirmar) {
         if (confirmar !== true) return { ok: false, escreveu: false, motivo: "sem_confirmacao" };
         const v = aceitaEnvio(documento);
@@ -646,7 +667,10 @@ var require_copia_conta = __commonJS({
         pedirAssociacao,
         pedirTroca,
         textoNuvem,
-        textoEstado
+        textoEstado,
+        mesmaOrigem,
+        associarSeSeguro,
+        lerPropria
       };
       root.FolhaCopiaConta = api;
       if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -21575,6 +21599,7 @@ import { FOLHA_ZERO_CONFIG } from "./folha-zero-config.js";
 var C = globalThis.FolhaCopiaConta;
 var L = globalThis.FolhaLoginGoogle;
 var caixa = document.getElementById("copia-conta");
+var ULTIMA = "folhazero_conta_ultima";
 if (caixa && C && L) {
   let cliente = function() {
     const cfg = FOLHA_ZERO_CONFIG || {};
@@ -21584,18 +21609,21 @@ if (caixa && C && L) {
     });
   }, origemOk = function() {
     return L.podeIniciarGoogleProducao(window.location).ok;
+  }, quando = function(iso) {
+    if (!iso) return "";
+    const data = new Date(iso);
+    if (Number.isNaN(data.getTime())) return "";
+    return data.toLocaleString("pt-BR");
   };
   caixa.innerHTML = [
-    '<p class="hint" id="copia-conta-intro">O uso local n\xE3o pede login. Nada \xE9 restaurado sozinho.</p>',
     '<p id="st-copia-conta" class="hint"></p>',
-    '<div class="actions">',
-    '<p class="hint">Entre na conta pelo formul\xE1rio acima. Depois associe estes lan\xE7amentos.</p>',
-    '<button type="button" class="btn ghost hidden" id="btn-copia-google">Entrar com Google nesta p\xE1gina</button>',
-    '<button type="button" class="btn primary" id="btn-copia-associar" disabled>Associar esta conta a estes lan\xE7amentos</button>',
-    '<button type="button" class="btn ghost" id="btn-copia-trocar" hidden>Associar esta outra conta a estes lan\xE7amentos</button>',
-    '<button type="button" class="btn ghost" id="btn-copia-previa" disabled>Ver pr\xE9via da c\xF3pia da conta</button>',
-    '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar recupera\xE7\xE3o da c\xF3pia da conta</button>',
-    "</div>"
+    '<details id="copia-restaurar">',
+    "<summary>Restaurar backup neste aparelho</summary>",
+    '<p class="hint">A restaura\xE7\xE3o mostra a pr\xE9via e s\xF3 troca os lan\xE7amentos depois da sua confirma\xE7\xE3o.</p>',
+    '<p id="st-copia-previa" class="hint"></p>',
+    '<button type="button" class="btn ghost" id="btn-copia-previa">Ver pr\xE9via do backup da conta</button>',
+    '<button type="button" class="btn primary" id="btn-copia-confirmar" disabled>Confirmar restaura\xE7\xE3o neste aparelho</button>',
+    "</details>"
   ].join("");
   const texto = (valor) => {
     const el = document.getElementById("st-copia-conta");
@@ -21609,30 +21637,27 @@ if (caixa && C && L) {
     const { data } = await supabase.auth.getSession();
     return data && data.session;
   }
-  async function pintar() {
+  async function pintar(problema) {
+    const aviso = document.getElementById("s-nuvem-info");
     const uid = localStorage.getItem(C.VINCULO);
     const atual = await sessao();
-    const google = document.getElementById("btn-copia-google");
-    const associar = document.getElementById("btn-copia-associar");
-    const previa = document.getElementById("btn-copia-previa");
-    const trocar = document.getElementById("btn-copia-trocar");
-    const outra = !!(atual && atual.user && uid && uid !== atual.user.id);
-    if (google) google.disabled = !origemOk();
-    if (associar) associar.disabled = !(atual && atual.user) || outra;
-    if (trocar) trocar.hidden = !outra;
-    if (previa) previa.disabled = !(atual && atual.user && uid === atual.user.id);
-    const aviso = document.getElementById("s-nuvem-info");
-    if (aviso) aviso.textContent = C.textoNuvem(!!uid);
-    if (uid && atual && atual.user) texto(C.textoEstado(C.lerFila(localStorage, atual.user.id)));
-    else if (!origemOk()) texto("Esta p\xE1gina s\xF3 envia a c\xF3pia da conta no endere\xE7o publicado do aplicativo. Os lan\xE7amentos continuam neste aparelho.");
-    else texto(C.textoEstado(null));
+    let frase = "Entre na conta para ligar o backup. Os lan\xE7amentos continuam neste aparelho.";
+    if (problema) frase = problema;
+    else if (uid && atual && atual.user && uid === atual.user.id) {
+      const hora = quando(localStorage.getItem(ULTIMA));
+      frase = hora ? "Backup ligado. \xDAltima c\xF3pia: " + hora : "Backup ligado. A primeira c\xF3pia sai no pr\xF3ximo lan\xE7amento salvo.";
+    } else if (atual && atual.user && !uid) {
+      frase = "O backup da conta ainda n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.";
+    }
+    if (aviso) aviso.textContent = frase;
+    texto(frase);
   }
   async function enviar(modo) {
     const supabase = cliente();
     const atual = await sessao();
     if (!supabase || !atual || !atual.user) return;
     const antes = localStorage.getItem(C.KEY);
-    await C.rodarFila(supabase, localStorage, {
+    const r = await C.rodarFila(supabase, localStorage, {
       uid: atual.user.id,
       origemOk: origemOk(),
       online: navigator.onLine !== false,
@@ -21643,77 +21668,77 @@ if (caixa && C && L) {
       if (antes == null) localStorage.removeItem(C.KEY);
       else localStorage.setItem(C.KEY, antes);
     }
+    if (r && r.enviou) localStorage.setItem(ULTIMA, (/* @__PURE__ */ new Date()).toISOString());
     await pintar();
   }
-  document.getElementById("btn-copia-google").addEventListener("click", async () => {
+  async function ligarSeSeguro() {
     const supabase = cliente();
-    if (!supabase) {
-      texto("A chave p\xFAblica n\xE3o est\xE1 dispon\xEDvel. Nada foi enviado.");
-      return;
-    }
-    const r = await L.iniciarGoogleProducao(supabase, window.location, (url) => {
-      window.location.assign(url);
-    });
-    if (!r.ok) texto("O Google desta p\xE1gina ainda depende do endere\xE7o de retorno autorizado no projeto. Os lan\xE7amentos continuam neste aparelho.");
-  });
-  document.getElementById("btn-copia-associar").addEventListener("click", async () => {
     const atual = await sessao();
-    if (!atual || !atual.user) return;
-    if (!C.pedirAssociacao((mensagem) => window.confirm(mensagem))) {
-      texto("A associa\xE7\xE3o n\xE3o foi confirmada. Nada foi enviado.");
+    if (!supabase || !atual || !atual.user) {
+      await pintar();
       return;
     }
-    const r = C.associar(localStorage, atual.user.id, true, false);
-    texto(r.ok ? "Conta associada a estes lan\xE7amentos. O envio usa a revis\xE3o que este aparelho passar a conhecer." : "Esta sess\xE3o n\xE3o \xE9 a conta j\xE1 associada. Nada foi enviado.");
-    if (!r.ok) return;
-    C.anotarMudanca(localStorage, atual.user.id);
-    await pintar();
-    await enviar(true);
-  });
-  document.getElementById("btn-copia-trocar").addEventListener("click", async () => {
-    const atual = await sessao();
-    if (!atual || !atual.user) return;
-    if (!C.pedirTroca((mensagem) => window.confirm(mensagem))) {
-      texto("A troca n\xE3o foi confirmada. Nada foi enviado.");
+    if (!origemOk()) {
+      await pintar("Esta p\xE1gina s\xF3 envia o backup no endere\xE7o publicado. Os lan\xE7amentos continuam neste aparelho.");
       return;
     }
-    const r = C.associar(localStorage, atual.user.id, true, true);
+    const copia = await C.lerPropria(supabase);
+    if (!copia.ok) {
+      await pintar("N\xE3o foi poss\xEDvel ler o backup da conta agora. Os lan\xE7amentos continuam neste aparelho.");
+      return;
+    }
+    const r = C.associarSeSeguro(localStorage, atual.user.id, copia);
+    if (!r.ok && r.motivo === "outra_origem") {
+      await pintar("Esta conta j\xE1 tem um backup de outro aparelho. Nada foi sobrescrito. Use Restaurar backup neste aparelho se quiser trazer essa c\xF3pia.");
+      return;
+    }
     if (!r.ok) {
-      texto("A troca n\xE3o foi feita. Os lan\xE7amentos continuam neste aparelho.");
+      await pintar("O backup da conta n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.");
       return;
     }
-    C.anotarMudanca(localStorage, atual.user.id);
+    if (copia.vazio) C.anotarMudanca(localStorage, atual.user.id);
+    else if (C.lerBase(localStorage, atual.user.id) == null && copia.revisao) C.registrarCopiaAceita(localStorage, atual.user.id, copia.documento, copia.revisao);
     await pintar();
-    await enviar(true);
-  });
+    if (copia.vazio) await enviar(true);
+  }
   document.getElementById("btn-copia-previa").addEventListener("click", async () => {
     const supabase = cliente();
+    const atual = await sessao();
+    if (!supabase || !atual) {
+      document.getElementById("st-copia-previa").textContent = "Entre na conta para ver a pr\xE9via. Nada foi gravado.";
+      return;
+    }
     const { data, error } = await supabase.from(C.TABELA).select("revisao,documento").limit(1);
     if (error || !data || !data[0]) {
       pendente = null;
       document.getElementById("btn-copia-confirmar").disabled = true;
-      texto("Esta conta ainda n\xE3o tem c\xF3pia. Nada foi gravado neste aparelho.");
+      document.getElementById("st-copia-previa").textContent = "Esta conta ainda n\xE3o tem backup. Nada foi gravado neste aparelho.";
       return;
     }
     pendente = data[0];
     document.getElementById("btn-copia-confirmar").disabled = false;
-    texto("Pr\xE9via da c\xF3pia da conta: " + (pendente.documento.entries || []).length + " lan\xE7amentos. Nada foi gravado.");
+    document.getElementById("st-copia-previa").textContent = "Pr\xE9via: " + (pendente.documento && pendente.documento.entries || []).length + " lan\xE7amentos. Nada foi gravado.";
   });
   document.getElementById("btn-copia-confirmar").addEventListener("click", async () => {
     const atual = await sessao();
     if (!pendente || !atual || !atual.user) return;
-    const r = C.restaurar(localStorage, pendente.documento, true);
-    if (!r.ok) {
-      texto("A recupera\xE7\xE3o n\xE3o foi feita. Os lan\xE7amentos deste aparelho continuam como estavam.");
+    if (!window.confirm("Restaurar o backup da conta neste aparelho? Os lan\xE7amentos atuais ficam guardados numa c\xF3pia de seguran\xE7a deste aparelho.")) {
+      document.getElementById("st-copia-previa").textContent = "A restaura\xE7\xE3o n\xE3o foi confirmada. Nada foi alterado.";
       return;
     }
+    const r = C.restaurar(localStorage, pendente.documento, true);
+    if (!r.ok) {
+      document.getElementById("st-copia-previa").textContent = "A restaura\xE7\xE3o n\xE3o foi feita. Os lan\xE7amentos deste aparelho continuam como estavam.";
+      return;
+    }
+    C.associar(localStorage, atual.user.id, true, true);
     C.registrarCopiaAceita(localStorage, atual.user.id, pendente.documento, pendente.revisao);
     window.location.reload();
   });
   window.addEventListener("folha-conta-gravou", () => {
-    const marcado2 = localStorage.getItem(C.VINCULO);
-    if (!marcado2) return;
-    C.anotarMudanca(localStorage, marcado2);
+    const marcado = localStorage.getItem(C.VINCULO);
+    if (!marcado) return;
+    C.anotarMudanca(localStorage, marcado);
     clearTimeout(espera);
     espera = setTimeout(() => {
       enviar(false);
@@ -21722,10 +21747,5 @@ if (caixa && C && L) {
   window.addEventListener("online", () => {
     enviar("retomada");
   });
-  const marcado = localStorage.getItem(C.VINCULO);
-  if (marcado) {
-    C.retomarFila(localStorage, marcado);
-    enviar("retomada");
-  }
-  pintar();
+  ligarSeSeguro();
 }
