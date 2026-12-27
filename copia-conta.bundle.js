@@ -21649,7 +21649,7 @@ if (caixa && C && L) {
     } else if (atual && atual.user && !uid) {
       frase = "O backup da conta ainda n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.";
     }
-    if (aviso) aviso.textContent = frase;
+    if (aviso) aviso.textContent = "";
     texto(frase);
   }
   async function enviar(modo) {

@@ -60,7 +60,7 @@ if (caixa && C && L) {
     } else if (atual && atual.user && !uid) {
       frase = 'O backup da conta ainda não ligou. Os lançamentos continuam neste aparelho.';
     }
-    if (aviso) aviso.textContent = frase;
+    if (aviso) aviso.textContent = '';
     texto(frase);
   }
 
