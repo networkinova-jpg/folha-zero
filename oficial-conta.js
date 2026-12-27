@@ -218,7 +218,7 @@ async function mostrarPapeis(supabase) {
   if ($('dica-instalar-gestao')) $('dica-instalar-gestao').classList.toggle('hidden', !(gestor || dono));
   texto('conta-papel', papelDaConta(dono, gestor));
   caixa.classList.toggle('hidden', !gestor && !dono);
-  if (card) card.classList.toggle('hidden', gestor || dono);
+  if (card) card.classList.toggle('hidden', gestor && !dono);
   if (dono && gestor) texto('conta-papel-texto', 'Você é o proprietário e também gere uma empresa.');
   else if (dono) texto('conta-papel-texto', 'Você é o proprietário. A Gestão aparece para quem for gestor de uma empresa. Convide o gestor pelo e-mail no Painel.');
   else if (gestor) texto('conta-papel-texto', 'Você gere ' + ((posicao && posicao.empresa_nome) || 'uma empresa') + '. A Gestão fica disponível abaixo.');
