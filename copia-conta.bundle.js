@@ -5,7 +5,13 @@
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __commonJS = (cb, mod) => function __require() {
+  var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+    get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+  }) : x)(function(x) {
+    if (typeof require !== "undefined") return require.apply(this, arguments);
+    throw Error('Dynamic require of "' + x + '" is not supported');
+  });
+  var __commonJS = (cb, mod) => function __require2() {
     try {
       return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
     } catch (e) {
@@ -232,7 +238,7 @@
         const TEXTO_CONSENTIMENTO = "Autorizo enviar os lan\xE7amentos deste aparelho para a conta Google que escolhi. O uso local n\xE3o depende desse envio.";
         const MENSAGEM_CONFLITO = "O backup da conta mudou em outro aparelho. Nada foi enviado de novo. Os lan\xE7amentos continuam neste aparelho.";
         const MENSAGEM_SEM_BASE = "Este aparelho ainda n\xE3o est\xE1 alinhado com o backup da conta. Nada foi enviado. Veja a pr\xE9via e confirme a restaura\xE7\xE3o antes de enviar daqui.";
-        const MENSAGEM_AMBIGUO = "Salvo neste aparelho. O envio ficou sem resposta. O backup autom\xE1tico n\xE3o manda de novo sem conferir.";
+        const MENSAGEM_AMBIGUO = "Salvo neste aparelho. O envio ficou sem resposta. A confer\xEAncia sai de novo em seguida.";
         const MENSAGEM_GRANDE = "O backup da conta passou do limite de 2 MB. Os lan\xE7amentos continuam neste aparelho. Exporte o arquivo.";
         const MENSAGEM_REVISAO = "O backup da conta chegou ao limite de envios. Os lan\xE7amentos continuam neste aparelho. Exporte o arquivo.";
         function estavel(valor) {
@@ -361,7 +367,10 @@
           const fila = lerFila(storage, uid);
           fila.geracao += 1;
           const preso = fila.estado === "enviando" && (!fila.ultimaTentativa || Date.now() - fila.ultimaTentativa >= ENVIO_PRESO_MS);
-          if (preso || fila.estado !== "conflito" && fila.estado !== "ambiguo" && fila.estado !== "bloqueado" && fila.estado !== "enviando") {
+          if (preso) {
+            fila.estado = fila.canonEnvio ? "ambiguo" : "pendente";
+            fila.motivo = fila.canonEnvio ? "resposta_ausente" : null;
+          } else if (fila.estado !== "conflito" && fila.estado !== "ambiguo" && fila.estado !== "bloqueado" && fila.estado !== "enviando") {
             fila.estado = "pendente";
             fila.motivo = null;
           }
@@ -378,8 +387,8 @@
           const fila = lerFila(storage, uid);
           const agora = opts && opts.agora || Date.now();
           if (envioPreso(fila, agora, opts && opts.abertura === true)) {
-            fila.estado = "pendente";
-            fila.motivo = null;
+            fila.estado = fila.canonEnvio ? "ambiguo" : "pendente";
+            fila.motivo = fila.canonEnvio ? "resposta_ausente" : null;
             gravarFila(storage, uid, fila);
           }
           return fila;
@@ -454,18 +463,39 @@
             return { seguiu: false, motivo: lido.motivo };
           }
           const base = lerBase(storage, uid);
+          const hashLocal = impressao(documento);
+          const hashServidor = lido.vazio ? null : impressao(lido.documento);
           if (lido.vazio && fila.revisaoEnvio == null) {
             fila.estado = "pendente";
             fila.motivo = null;
             gravarFila(storage, uid, fila);
             return { seguiu: true };
           }
-          if (fila.canonEnvio && impressao(lido.documento) === fila.canonEnvio) {
+          if (fila.canonEnvio && hashServidor === fila.canonEnvio) {
             gravarBase(storage, uid, lido.revisao);
             fila.canonAceito = fila.canonEnvio;
             fila.canonEnvio = null;
             fila.revisaoEnvio = null;
-            fila.estado = impressao(documento) === fila.canonAceito ? "enviado" : "pendente";
+            fila.estado = hashLocal === fila.canonAceito ? "enviado" : "pendente";
+            fila.motivo = null;
+            gravarFila(storage, uid, fila);
+            return { seguiu: fila.estado === "pendente" };
+          }
+          if (hashServidor && hashServidor === hashLocal) {
+            gravarBase(storage, uid, lido.revisao);
+            fila.canonAceito = hashLocal;
+            fila.canonEnvio = null;
+            fila.revisaoEnvio = null;
+            fila.estado = "enviado";
+            fila.motivo = null;
+            gravarFila(storage, uid, fila);
+            return { seguiu: false, motivo: "igual" };
+          }
+          if (fila.canonAceito && hashServidor === fila.canonAceito) {
+            if (lido.revisao) gravarBase(storage, uid, lido.revisao);
+            fila.canonEnvio = null;
+            fila.revisaoEnvio = null;
+            fila.estado = hashLocal === fila.canonAceito ? "enviado" : "pendente";
             fila.motivo = null;
             gravarFila(storage, uid, fila);
             return { seguiu: fila.estado === "pendente" };
@@ -481,6 +511,9 @@
           gravarFila(storage, uid, fila);
           return { seguiu: false, motivo: "revisao_divergente" };
         }
+        function podeConferirAmbiguo(opts) {
+          return !!(opts && (opts.manual || opts.retomada || opts.abertura || opts.aposSalvar));
+        }
         async function rodarFila(cliente, storage, opts) {
           const uid = opts && opts.uid;
           const agora = opts && opts.agora || Date.now();
@@ -490,16 +523,16 @@
           const permitido = podeEnviar(storage, uid);
           if (!permitido.ok) return { ok: false, enviou: false, motivo: permitido.motivo, repetiu: false };
           let fila = lerFila(storage, uid);
-          if (envioPreso(fila, agora, opts.abertura === true || opts.retomada === true)) {
-            fila.estado = "pendente";
-            fila.motivo = null;
+          if (envioPreso(fila, agora, opts.abertura === true || opts.retomada === true || opts.aposSalvar === true)) {
+            fila.estado = fila.canonEnvio ? "ambiguo" : "pendente";
+            fila.motivo = fila.canonEnvio ? "resposta_ausente" : null;
             gravarFila(storage, uid, fila);
           }
           if (fila.estado === "enviando") return { ok: false, enviou: false, motivo: "enviando", repetiu: false };
           if (fila.estado === "conflito" || fila.estado === "bloqueado") {
             return { ok: false, enviou: false, repetiu: false, motivo: fila.estado === "bloqueado" ? "base_ausente" : "revisao_divergente" };
           }
-          if (fila.estado === "ambiguo" && !opts.manual && !opts.retomada) {
+          if (fila.estado === "ambiguo" && !podeConferirAmbiguo(opts)) {
             return { ok: false, enviou: false, motivo: "resposta_ausente", repetiu: false };
           }
           if (!opts.manual && fila.estado === "ambiguo" && fila.motivo === "leitura_recusada" && fila.ultimaTentativa && agora - fila.ultimaTentativa < INTERVALO_MS) {
@@ -513,8 +546,9 @@
           if (lido.vazio) return { ok: true, enviou: false, motivo: "sem_documento", repetiu: false };
           if (fila.estado === "ambiguo") {
             const conferencia = await reconciliar(cliente, storage, uid, lido.documento, agora);
-            if (!conferencia.seguiu) return { ok: false, enviou: false, motivo: conferencia.motivo || "resposta_ausente", repetiu: false };
             fila = lerFila(storage, uid);
+            if (fila.estado === "enviado") return { ok: true, enviou: false, motivo: "igual", repetiu: false };
+            if (!conferencia.seguiu) return { ok: false, enviou: false, motivo: conferencia.motivo || "resposta_ausente", repetiu: false };
           }
           let enviados = 0;
           let ultimo = { ok: true, enviou: false, motivo: "ocioso", repetiu: false };
@@ -553,10 +587,21 @@
               return Object.assign({ repetiu: false, enviados }, resposta);
             }
             if (resposta.motivo === "revisao_divergente") {
-              const marcada = lerFila(storage, uid);
-              marcada.estado = "conflito";
-              marcada.motivo = "revisao_divergente";
-              gravarFila(storage, uid, marcada);
+              const atualDoc = lerDocumento(storage);
+              if (atualDoc.ok && !atualDoc.vazio) {
+                const marcada = lerFila(storage, uid);
+                marcada.estado = "ambiguo";
+                marcada.motivo = "revisao_divergente";
+                gravarFila(storage, uid, marcada);
+                const conferencia = await reconciliar(cliente, storage, uid, atualDoc.documento, agora);
+                const depois = lerFila(storage, uid);
+                if (depois.estado === "enviado") return { ok: true, enviou: false, motivo: "igual", repetiu: false, enviados };
+                if (conferencia.seguiu || depois.estado === "pendente") continue;
+              }
+              const conflito = lerFila(storage, uid);
+              conflito.estado = "conflito";
+              conflito.motivo = "revisao_divergente";
+              gravarFila(storage, uid, conflito);
               return Object.assign({ repetiu: false, enviados }, resposta);
             }
             if (!resposta.enviou) {
@@ -21598,13 +21643,8 @@ ${suffix}`;
   }
   if (shouldShowDeprecationWarning()) console.warn("\u26A0\uFE0F  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715");
 
-  // folha-zero-config.js
-  var FOLHA_ZERO_CONFIG = {
-    url: "https://vyxfjdhhlzluwfesxgra.supabase.co",
-    publishableKey: "sb_publishable_l7VDxxXCUSwMLF6aR4wLDg_lZQPlJc9"
-  };
-
   // copia-conta-pagina.js
+  var import_folha_zero_config = __require("./folha-zero-config.js");
   var import_login_google = __toESM(require_login_google());
   var import_copia_conta = __toESM(require_copia_conta());
   var C = globalThis.FolhaCopiaConta;
@@ -21613,7 +21653,7 @@ ${suffix}`;
   var ULTIMA = "folhazero_conta_ultima";
   if (caixa && C && L) {
     let cliente = function() {
-      const cfg = FOLHA_ZERO_CONFIG || {};
+      const cfg = import_folha_zero_config.FOLHA_ZERO_CONFIG || {};
       if (!cfg.url || !String(cfg.publishableKey || "").startsWith("sb_publishable_")) return null;
       return createClient(cfg.url, cfg.publishableKey, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" }
@@ -21657,17 +21697,15 @@ ${suffix}`;
       else if (uid && atual && atual.user && uid === atual.user.id) {
         const fila = C.lerFila(localStorage, uid);
         const hora = quando(localStorage.getItem(ULTIMA));
-        if (fila.estado === "pendente" || fila.estado === "enviando") {
-          frase = fila.estado === "enviando" ? "Enviando o backup da conta." : "Backup pendente. A c\xF3pia sai de novo em seguida.";
-        } else if (fila.estado === "erro" || fila.estado === "ambiguo" || fila.estado === "conflito" || fila.estado === "bloqueado") {
-          frase = C.textoEstado(fila);
+        if (fila.estado === "pendente" || fila.estado === "enviando" || fila.estado === "ambiguo" || fila.estado === "conflito" || fila.estado === "erro" || fila.estado === "bloqueado") {
+          frase = fila.estado === "enviando" ? "Enviando o backup da conta." : fila.estado === "pendente" ? "Backup pendente. A c\xF3pia sai de novo em seguida." : C.textoEstado(fila);
         } else {
           frase = hora ? "Backup ligado. \xDAltima c\xF3pia: " + hora : "Backup ligado. A primeira c\xF3pia sai no pr\xF3ximo lan\xE7amento salvo.";
         }
       } else if (atual && atual.user && !uid) {
         frase = "O backup da conta ainda n\xE3o ligou. Os lan\xE7amentos continuam neste aparelho.";
       }
-      if (aviso) aviso.textContent = "";
+      if (aviso) aviso.textContent = frase;
       texto(frase);
     }
     async function enviar(modo) {
@@ -21681,13 +21719,14 @@ ${suffix}`;
         online: navigator.onLine !== false,
         manual: modo === true,
         retomada: modo === "retomada",
-        abertura: modo === "abertura"
+        abertura: modo === "abertura",
+        aposSalvar: modo === "salvo"
       });
       if (localStorage.getItem(C.KEY) !== antes) {
         C.anotarMudanca(localStorage, atual.user.id);
         clearTimeout(espera);
         espera = setTimeout(() => {
-          enviar(false);
+          enviar("salvo");
         }, 800);
       }
       if (r && r.enviou) localStorage.setItem(ULTIMA, (/* @__PURE__ */ new Date()).toISOString());
@@ -21765,7 +21804,7 @@ ${suffix}`;
       C.anotarMudanca(localStorage, marcado);
       clearTimeout(espera);
       espera = setTimeout(() => {
-        enviar(false);
+        enviar("salvo");
       }, 800);
     });
     window.addEventListener("online", () => {
