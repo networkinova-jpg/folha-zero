@@ -250,8 +250,8 @@ function desenharGestao() {
   if (pendente) {
     const equipe = (convite && convite.equipe_nome) || (posicao && posicao.equipe_nome) || 'da empresa';
     const empresa = (convite && convite.empresa_nome) || (posicao && posicao.empresa_nome) || 'a empresa';
-    if (posicao && posicao.empresa_status === 'arquivada') {
-      funil.innerHTML = '<p>A empresa ' + esc(empresa) + ' foi arquivada antes do consentimento. Toque em Sair desta empresa para poder entrar em outra. Nada é apagado neste celular.</p>';
+    if (posicao && posicao.status === 'pendente_consentimento' && posicao.empresa_status === 'arquivada' && !(convite && convite.pendente)) {
+      funil.innerHTML = '<p>A empresa ' + esc(posicao.empresa_nome || empresa) + ' foi arquivada antes do consentimento. Toque em Sair desta empresa para poder entrar em outra. Nada é apagado neste celular.</p>';
       if (mais) mais.classList.remove('hidden');
       if ($('btn-gestao-revogar')) {
         $('btn-gestao-revogar').classList.remove('hidden');
@@ -423,26 +423,36 @@ async function enviarFila() {
     const entries = lerLancamentos();
     const pendentes = Sync.fila(localStorage);
     let enviados = 0;
+    let falhouEnvio = false;
     for (const id of pendentes) {
       const entry = entries.find((item) => item.id === id);
       if (!entry || !Sync.escolhas(localStorage)[id] || Sync.retiradas(localStorage).indexOf(id) >= 0) { Sync.tirarDaFila(localStorage, id); continue; }
       const ficha = Sync.fichaEnvio(entry);
-      await rpc(supabase, 'gestao_enviar_carro', {
-        p_empresa: posicao.empresa_id,
-        p_dispositivo: Sync.aparelho(localStorage),
-        p_origem: ficha.origem,
-        p_os: ficha.os,
-        p_veiculo: ficha.veiculo,
-        p_setor: ficha.setor,
-        p_situacao: ficha.situacao,
-        p_data_inicio: ficha.dataInicio,
-        p_hora_inicio: ficha.horaInicio,
-        p_data_termino: ficha.dataTermino,
-        p_hora_termino: ficha.horaTermino,
-        p_pausas: ficha.pausas
-      });
-      Sync.tirarDaFila(localStorage, id);
-      enviados += 1;
+      try {
+        await rpc(supabase, 'gestao_enviar_carro', {
+          p_empresa: posicao.empresa_id,
+          p_dispositivo: Sync.aparelho(localStorage),
+          p_origem: ficha.origem,
+          p_os: ficha.os,
+          p_veiculo: ficha.veiculo,
+          p_setor: ficha.setor,
+          p_situacao: ficha.situacao,
+          p_data_inicio: ficha.dataInicio,
+          p_hora_inicio: ficha.horaInicio,
+          p_data_termino: ficha.dataTermino,
+          p_hora_termino: ficha.horaTermino,
+          p_pausas: ficha.pausas
+        });
+        Sync.tirarDaFila(localStorage, id);
+        enviados += 1;
+      } catch (erro) {
+        const msg = String(erro && (erro.message || erro.code) || '').toLowerCase();
+        if (msg.indexOf('ficha_encerrada') >= 0) {
+          Sync.tirarDaFila(localStorage, id);
+          continue;
+        }
+        falhouEnvio = true;
+      }
     }
     const retiradas = Sync.retiradas(localStorage);
     let retirados = 0;
@@ -461,10 +471,11 @@ async function enviarFila() {
           texto('gestao-status', 'O carro saiu deste aparelho. A Gestão só some depois que o banco novo for aplicado. A fila tenta de novo.');
           return;
         }
-        throw erro;
+        falhouEnvio = true;
       }
     }
-    if (enviados && retirados) texto('gestao-status', enviados + (enviados === 1 ? ' carro enviado' : ' carros enviados') + ' e ' + retirados + (retirados === 1 ? ' retirado' : ' retirados') + ' da Gestão.');
+    if (falhouEnvio) texto('gestao-status', 'Parte do envio não saiu agora. A fila guarda o que faltou para tentar de novo.');
+    else if (enviados && retirados) texto('gestao-status', enviados + (enviados === 1 ? ' carro enviado' : ' carros enviados') + ' e ' + retirados + (retirados === 1 ? ' retirado' : ' retirados') + ' da Gestão.');
     else if (enviados) texto('gestao-status', enviados === 1 ? '1 carro enviado.' : enviados + ' carros enviados.');
     else if (retirados) texto('gestao-status', retirados === 1 ? '1 carro retirado da Gestão.' : retirados + ' carros retirados da Gestão.');
     else if (!Sync.fila(localStorage).length && !Sync.retiradas(localStorage).length) {

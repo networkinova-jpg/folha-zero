@@ -210,6 +210,11 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(painel.includes('Arquivar a empresa'), true);
   assert.equal(pagina.includes('Em andamento e 90 dias'), true);
   assert.equal(conta.includes('filaPendente'), true);
+  assert.equal(conta.includes('falhouEnvio'), true);
+  assert.equal(conta.includes('ficha_encerrada'), true);
+  assert.equal(conta.includes("posicao.status === 'pendente_consentimento' && posicao.empresa_status === 'arquivada'"), true);
+  assert.equal(painel.includes("tipo === 'entrada'"), true);
+  assert.equal(painel.includes('Não foi possível criar o convite agora.'), true);
   assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
   assert.equal(sw.includes("const CACHE = 'folha-zero-v26j'"), true);

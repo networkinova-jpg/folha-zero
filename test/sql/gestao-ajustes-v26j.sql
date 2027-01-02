@@ -391,3 +391,133 @@ begin
   end;
 end $$;
 reset role;
+
+insert into auth.users (id, email, email_confirmed_at)
+values
+  ('a1000000-0000-4000-8000-000000000021', 'gestor.troca.a@example.invalid', now()),
+  ('a1000000-0000-4000-8000-000000000022', 'gestor.troca.b@example.invalid', now()),
+  ('a1000000-0000-4000-8000-000000000023', 'prest.troca@example.invalid', now())
+on conflict (id) do update set email = excluded.email, email_confirmed_at = excluded.email_confirmed_at;
+
+insert into public.painel_empresas (id, nome, gerente_email, gerente_user_id, status)
+values
+  ('a2000000-0000-4000-8000-000000000021', 'Oficina Troca A', 'gestor.troca.a@example.invalid', 'a1000000-0000-4000-8000-000000000021', 'ativo'),
+  ('a2000000-0000-4000-8000-000000000022', 'Oficina Troca B', 'gestor.troca.b@example.invalid', 'a1000000-0000-4000-8000-000000000022', 'ativo')
+on conflict (id) do nothing;
+
+insert into public.painel_licencas (empresa_id, inicio, validade, status)
+values
+  ('a2000000-0000-4000-8000-000000000021', current_date, current_date + 30, 'ativa'),
+  ('a2000000-0000-4000-8000-000000000022', current_date, current_date + 30, 'ativa');
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000021', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000021', 'prest.troca@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.troca.a', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000023', false);
+do $$
+declare
+  vinculo uuid;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.troca.a')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Troca A', true);
+  perform public.gestao_dispositivo_abrir('aparelho-troca', 'teste');
+  perform public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000021', 'aparelho-troca', 'origem-troca',
+    'OS-TROCA', 'Carro troca', 'Tapeçaria', 'Em processo',
+    current_date, '08:00', null, null, '[]'::jsonb
+  );
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
+do $$
+begin
+  perform public.painel_arquivar_empresa('a2000000-0000-4000-8000-000000000021');
+  begin
+    perform public.painel_situacao_empresa('a2000000-0000-4000-8000-000000000021', 'ativo');
+    raise exception 'ataque passou: reativou arquivada';
+  exception when others then
+    if sqlerrm like 'ataque passou:%' then raise; end if;
+    if sqlerrm not like '%empresa_arquivada%' then raise exception 'situacao arquivada: %', sqlerrm; end if;
+  end;
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000022', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000022', 'prest.troca@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.troca.b', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000023', false);
+do $$
+declare
+  vinculo uuid;
+  enviado jsonb;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.troca.b')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Troca B', true);
+  enviado := public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000022', 'aparelho-troca', 'origem-troca',
+    'OS-TROCA', 'Carro troca', 'Tapeçaria', 'Em processo',
+    current_date, '08:00', null, null, '[]'::jsonb
+  );
+  if enviado ->> 'status' is distinct from 'ativo' then
+    raise exception 'nao enviou para a empresa nova %', enviado;
+  end if;
+end $$;
+reset role;
+
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.gestao_carros
+  where origem_id = 'origem-troca'
+    and empresa_id = 'a2000000-0000-4000-8000-000000000021'
+    and status = 'encerrado';
+  if n <> 1 then raise exception 'historico da empresa anterior mudou %', n; end if;
+  select count(*) into n from public.gestao_carros
+  where origem_id = 'origem-troca'
+    and empresa_id = 'a2000000-0000-4000-8000-000000000022'
+    and status = 'ativo';
+  if n <> 1 then raise exception 'carro nao entrou na empresa nova %', n; end if;
+  select count(*) into n from public.gestao_carros where origem_id = 'origem-troca';
+  if n <> 2 then raise exception 'fichas misturadas %', n; end if;
+end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000022', false);
+do $$
+declare lista jsonb;
+begin
+  lista := public.gestao_listar_carros('a2000000-0000-4000-8000-000000000022');
+  if jsonb_array_length(lista) <> 1 then raise exception 'lista da empresa nova %', lista; end if;
+  if lista -> 0 ->> 'os' is distinct from 'OS-TROCA' then raise exception 'os da empresa nova %', lista; end if;
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000021', false);
+do $$
+begin
+  perform public.gestao_listar_carros('a2000000-0000-4000-8000-000000000022');
+  raise exception 'ataque passou: gestor antigo leu a empresa nova';
+exception when insufficient_privilege then null;
+when others then
+  if sqlerrm like 'ataque passou:%' then raise; end if;
+end $$;
+reset role;
