@@ -212,7 +212,7 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(conta.includes('filaPendente'), true);
   assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v28'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v29'"), true);
   assert.equal(html.includes('Copie o código e mande você mesmo'), false);
   assert.equal(html.includes('Convide pelo e-mail que o prestador usa no app'), true);
   assert.equal(conta.includes('Sair desta empresa'), true);

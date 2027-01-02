@@ -225,13 +225,20 @@ async function carregar(supabase) {
   tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status'], (convites || []).map((item) => [item.email || 'Sem e-mail', item.tipo || '', item.status || '']), 'Nenhum convite ainda. Crie um convite e envie você mesmo.', (indice) => {
     const item = (convites || [])[indice];
     if (!item || item.status !== 'rascunho') return [];
-    return [
-      botao('Editar', () => editarConvite(supabaseAtual, item)),
-      botao('Excluir', () => {
-        if (!window.confirm('Excluir o convite de ' + (item.email || '') + '?')) return;
-        return cancelarConvitePainel(item);
-      })
-    ];
+    const acoes = [];
+    if (item.codigo) {
+      acoes.push(botao('Copiar código do convite', async () => {
+        try { await navigator.clipboard.writeText(item.codigo); texto('st-convite', 'Código do convite copiado. Não é o código de acesso de 6 números.'); }
+        catch (_) { texto('st-convite', 'Código do convite: ' + item.codigo); }
+      }));
+    }
+    if (item.tipo === 'gerente') acoes.push(botao('Gerar código de acesso', () => gerarCodigoPainel(item)));
+    acoes.push(botao('Editar', () => editarConvite(supabaseAtual, item)));
+    acoes.push(botao('Excluir', () => {
+      if (!window.confirm('Excluir o convite de ' + (item.email || '') + '?')) return;
+      return cancelarConvitePainel(item);
+    }));
+    return acoes;
   });
   (convites || []).forEach((item) => {
     const bloco = cartao();
@@ -243,6 +250,12 @@ async function carregar(supabase) {
     topo.appendChild(selo(item.status));
     bloco.appendChild(topo);
     bloco.appendChild(linha([item.tipo]));
+    if (item.status === 'rascunho' && item.codigo) {
+      bloco.appendChild(botao('Copiar código do convite', async () => {
+        try { await navigator.clipboard.writeText(item.codigo); texto('st-convite', 'Código do convite copiado. Não é o código de acesso de 6 números.'); }
+        catch (_) { texto('st-convite', 'Código do convite: ' + item.codigo); }
+      }));
+    }
     if (item.tipo === 'gerente' && item.status === 'rascunho') {
       bloco.appendChild(botao('Gerar código de acesso', () => gerarCodigoPainel(item)));
     }
@@ -461,9 +474,29 @@ function ligarCodigoPainel() {
 
 function mostrarCodigoGerado(email, codigo, link) {
   codigoAcessoAtual = { email: email, codigo: codigo, link: link };
-  texto('st-codigo-acesso', 'Código de acesso: ' + codigo + '. Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.');
+  const frase = 'Código de acesso: ' + codigo + '. Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho. Não é o código do convite.';
+  texto('st-codigo-acesso', frase);
+  texto('st-convite', frase);
   if ($('btn-codigo-copiar')) $('btn-codigo-copiar').classList.remove('hidden');
   if ($('btn-codigo-whatsapp')) $('btn-codigo-whatsapp').classList.remove('hidden');
+  const statusConvite = $('st-convite');
+  if (statusConvite && statusConvite.parentElement) {
+    let caixa = $('acoes-codigo-convite');
+    if (!caixa) {
+      caixa = document.createElement('div');
+      caixa.id = 'acoes-codigo-convite';
+      caixa.className = 'actions';
+      statusConvite.parentElement.appendChild(caixa);
+    }
+    caixa.replaceChildren();
+    caixa.appendChild(botao('Copiar código de acesso', async () => {
+      try { await navigator.clipboard.writeText(codigoAcessoAtual.codigo); texto('st-convite', 'Código de acesso copiado.'); }
+      catch (_) { texto('st-convite', frase); }
+    }));
+    caixa.appendChild(botao('Enviar código de acesso no WhatsApp', () => {
+      window.open(C.linkWhatsApp(codigoAcessoAtual.link, codigoAcessoAtual.email, codigoAcessoAtual.codigo), '_blank', 'noopener');
+    }));
+  }
 }
 
 async function gerarCodigoPainel(convite) {
@@ -472,7 +505,7 @@ async function gerarCodigoPainel(convite) {
   if (!item) { texto('st-codigo-acesso', 'Escolha a empresa.'); return; }
   if (!email) { texto('st-codigo-acesso', 'Digite o e-mail do convite.'); return; }
   const link = M.linkGestao(origemPainel(), item.slug || M.slugLimpo(item.nome));
-  if (!supabaseAtual) {
+  if (!supabaseAtual || demoPainel() || ($('st-demo-painel') && !$('st-demo-painel').classList.contains('hidden'))) {
     mostrarCodigoGerado(email, '123456', link);
     texto('st-codigo-acesso', 'Exemplo local. Código de acesso: 123456. Vale 2 horas.');
     return;
@@ -486,7 +519,7 @@ async function revogarCodigoPainel() {
   const item = empresaMarcaAtual();
   const email = ($('codigo-email') && $('codigo-email').value) || (item && item.gerente_email) || '';
   if (!item || !email) { texto('st-codigo-acesso', 'Escolha a empresa e o e-mail.'); return; }
-  if (!supabaseAtual) { texto('st-codigo-acesso', 'Exemplo local. Código revogado.'); return; }
+  if (!supabaseAtual || demoPainel() || ($('st-demo-painel') && !$('st-demo-painel').classList.contains('hidden'))) { texto('st-codigo-acesso', 'Exemplo local. Código revogado.'); return; }
   const r = await criarChamada(supabaseAtual)('painel_revogar_codigo_acesso', { p_empresa: item.id, p_email: email });
   if (!r.ok) { texto('st-codigo-acesso', 'Não foi possível revogar o código agora.'); return; }
   codigoAcessoAtual = { email: '', codigo: '', link: '' };
@@ -503,7 +536,7 @@ async function salvarMarca(supabase, opcoes) {
     if (arquivo.size > 307200) { texto('st-marca', 'O logo precisa ter até 300 KB.'); return; }
     if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) { texto('st-marca', 'Use um logo PNG, JPG ou WEBP.'); return; }
   }
-  if (!supabase) {
+  if (!supabase || demoPainel() || ($('st-demo-painel') && !$('st-demo-painel').classList.contains('hidden'))) {
     item.cor = escolha.corPadrao ? '#0f5c4a' : cor;
     if (escolha.removerLogo) item.logo_path = '';
     else if (arquivo) item.logo_path = 'icons/logo-oficina-exemplo.png';
@@ -513,13 +546,20 @@ async function salvarMarca(supabase, opcoes) {
     return;
   }
   let logoPath = item.logo_path || null;
-  if (escolha.removerLogo) logoPath = '';
-  else if (arquivo) {
+  if (escolha.removerLogo) {
+    logoPath = '';
+    if (item.logo_path) {
+      await supabase.storage.from('gestao-logos').remove([item.logo_path]);
+    }
+  } else if (arquivo) {
     const slug = item.slug || M.slugLimpo(item.nome);
     const ext = arquivo.type === 'image/png' ? 'png' : arquivo.type === 'image/webp' ? 'webp' : 'jpg';
     logoPath = slug + '/logo.' + ext;
     const envio = await supabase.storage.from('gestao-logos').upload(logoPath, arquivo, { upsert: true, contentType: arquivo.type });
     if (envio.error) { texto('st-marca', 'O logo não foi enviado. Confira o tamanho e o tipo do arquivo.'); return; }
+    if (item.logo_path && item.logo_path !== logoPath) {
+      await supabase.storage.from('gestao-logos').remove([item.logo_path]);
+    }
   }
   const r = await criarChamada(supabase)('painel_gravar_marca', {
     p_empresa: item.id,
@@ -874,7 +914,9 @@ function abrirDemoPainel() {
   ] });
   desenharConviteGestor([{ email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }]);
   cacheListas.convites = [{ id: 'conv-demo', email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }];
-  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status'], [['gestor@example.invalid', 'gerente', 'enviado']], 'Nenhum convite ainda. Crie um convite e envie você mesmo.', () => [
+  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status'], [['gestor@example.invalid', 'gerente', 'rascunho']], 'Nenhum convite ainda. Crie um convite e envie você mesmo.', () => [
+    botao('Copiar código do convite', () => avisar('Código do convite copiado. Não é o código de acesso de 6 números.')),
+    botao('Gerar código de acesso', () => gerarCodigoPainel({ email: 'gestor@example.invalid' })),
     botao('Editar', () => avisar('Exemplo local.')),
     botao('Excluir', () => avisar('Exemplo local.'))
   ]);
@@ -886,6 +928,8 @@ function abrirDemoPainel() {
     nome.textContent = 'gestor@example.invalid';
     bloco.appendChild(nome);
     bloco.appendChild(selo('rascunho'));
+    bloco.appendChild(botao('Copiar código do convite', () => avisar('Código do convite copiado. Não é o código de acesso de 6 números.')));
+    bloco.appendChild(botao('Gerar código de acesso', () => gerarCodigoPainel({ email: 'gestor@example.invalid' })));
     bloco.appendChild(botao('Editar', () => avisar('Exemplo local.')));
     bloco.appendChild(botao('Excluir', () => avisar('Exemplo local.')));
     caixaConvitesDemo.appendChild(bloco);

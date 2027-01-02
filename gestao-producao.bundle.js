@@ -1054,7 +1054,7 @@
           const limite = /* @__PURE__ */ new Date(fim + "T00:00:00Z");
           limite.setUTCDate(limite.getUTCDate() - 90);
           const inicio = limite.toISOString().slice(0, 10);
-          return ref >= inicio && ref <= fim;
+          return ref >= inicio;
         }
         function montarPainel(dados2, filtro2) {
           const base = dados2 || {};
@@ -22581,13 +22581,23 @@ ${suffix}`;
     const convites = limpar("lista-convites");
     const painelConvites = painel.convites || [];
     if (dados.listasIndisponiveis) convites.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar os convites agora. Atualize a p\xE1gina para tentar de novo."));
-    else if (!painelConvites.length) convites.appendChild(paragrafo("Nenhum convite pendente. Gere um c\xF3digo e envie ao prestador."));
+    else if (!painelConvites.length) convites.appendChild(paragrafo("Nenhum convite pendente. Convide o prestador pelo e-mail da conta dele."));
     painelConvites.forEach((convite) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-item";
       const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
       const situacao = convite.status === "rascunho" ? "Aguardando aceite do prestador" : convite.status;
       bloco.appendChild(paragrafo([convite.email, equipeConvite ? equipeConvite.nome : "", situacao].filter(Boolean).join(" \xB7 ")));
+      if (convite.status === "rascunho" && convite.codigo) {
+        bloco.appendChild(botao("Copiar c\xF3digo do convite", async () => {
+          try {
+            await navigator.clipboard.writeText(convite.codigo);
+            texto("st-convite", "C\xF3digo do convite copiado. O prestador usa este c\xF3digo em Mais op\xE7\xF5es, na aba Conta. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
+          } catch (_) {
+            texto("st-convite", "C\xF3digo do convite: " + convite.codigo);
+          }
+        }));
+      }
       if (convite.status === "rascunho") {
         bloco.appendChild(botao("Gerar c\xF3digo de acesso", () => gerarCodigoPrestador(convite.email)));
         bloco.appendChild(botao("Cancelar", () => {
@@ -23791,8 +23801,10 @@ ${suffix}`;
     salvandoConvite = true;
     b.disabled = true;
     try {
+      let codigoConvite = "";
       if (estado.demonstracao) {
-        dados.convites.push({ id: "local-c", email, equipe_id: equipe, status: "rascunho" });
+        codigoConvite = "exemplo11";
+        dados.convites.push({ id: "local-c", codigo: codigoConvite, email, equipe_id: equipe, status: "rascunho" });
         desenhar();
       } else {
         const r = await criarChamada(supabaseAtual)("gestao_criar_convite", { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
@@ -23802,12 +23814,13 @@ ${suffix}`;
           await carregarGerente();
           return;
         }
-        dados.convites = (dados.convites || []).concat([{ id: "novo-" + Date.now(), email, equipe_id: equipe, status: "rascunho" }]);
+        codigoConvite = r.data && r.data.codigo || "";
+        dados.convites = (dados.convites || []).concat([{ id: "novo-" + Date.now(), codigo: codigoConvite, email, equipe_id: equipe, status: "rascunho" }]);
         desenhar();
         await carregarGerente();
       }
       $("conv-email").value = "";
-      texto("st-convite", (estado.demonstracao ? "Exemplo local. " : "") + "Convite criado para " + email + ". Gere o c\xF3digo de acesso e envie voc\xEA mesmo. O prestador entra no app com este e-mail e aceita na aba Conta. Nenhum e-mail foi enviado.");
+      texto("st-convite", (estado.demonstracao ? "Exemplo local. " : "") + "Convite criado para " + email + ". O prestador entra no app com este e-mail e aceita na aba Conta. Se precisar, copie o c\xF3digo do convite. O c\xF3digo de acesso de 6 n\xFAmeros \xE9 outra coisa. Nenhum e-mail foi enviado.");
     } finally {
       salvandoConvite = false;
       b.disabled = false;

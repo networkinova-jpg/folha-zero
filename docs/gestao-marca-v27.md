@@ -16,13 +16,19 @@ Ela devolve só `nome`, `logo_url` e `cor`. Não devolve id da empresa, e-mail, 
 
 Essa função pública é a única exceção com poder especial no schema exposto. Assim `anon` não recebe USAGE no schema `private`.
 
-O bucket `gestao-logos` é público só para abrir o arquivo do logo pelo endereço conhecido. Não há política de leitura que permita listar os arquivos. A gravação fica com o Dono. Empresa arquivada não mostra marca.
+O bucket `gestao-logos` é público só para abrir o arquivo do logo pelo endereço conhecido. `anon` não lista os arquivos. O Dono autenticado lê o bucket para enviar, trocar e apagar o logo, porque o envio com substituição precisa dessa leitura. Empresa arquivada não mostra marca.
+
+A lista do Painel, depois de todas as migrações, devolve `status_antes_arquivo`, `slug`, `logo_path` e `cor`. Restaurar empresa arquivada continua usando o status anterior.
 
 ## Código de acesso
 
 O Dono ou o gestor gera um código de 6 dígitos no Painel ou na Gestão. O código vale 2 horas, é de uso único, fica preso ao e-mail e à empresa, e pode ser revogado. O banco guarda só o HMAC com sal e segredo do servidor.
 
 O código só entra em conta criada por este fluxo. Conta que já existe, inclusive a do Dono, de outro gestor ou de outro prestador, entra com Google e aceita o convite depois. O código também deixa de valer se a conta ganhar outro papel ou vínculo com outra empresa.
+
+Se a conta foi criada e a marca do fluxo falhou, a próxima entrada marca de novo só quando a conta nunca entrou, não é Dono e não tem vínculo. Conta que já entrou continua pedindo Google.
+
+O código do convite da equipe continua aceito na Conta, em Mais opções, e na Gestão. Esse código não é o código de acesso de 6 números.
 
 A reserva do código só vira uso depois que a sessão é criada. Se a sessão falhar, o código continua válido.
 

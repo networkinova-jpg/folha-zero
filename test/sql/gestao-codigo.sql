@@ -4,11 +4,11 @@ insert into public.painel_empresas (id, nome, slug, gerente_email, status)
 values ('b2000000-0000-4000-8000-000000000002', 'Vidro Sul Gestao', 'vidro-sul-gestao', 'sul.gerente@example.invalid', 'ativo')
 on conflict (id) do nothing;
 
-insert into auth.users (id, email, email_confirmed_at)
+insert into auth.users (id, email, email_confirmed_at, last_sign_in_at)
 values
-  ('c1000000-0000-4000-8000-000000000001', 'conta.existente@example.invalid', now()),
-  ('c1000000-0000-4000-8000-000000000002', 'codigo.novo@example.invalid', now())
-on conflict (id) do update set email = excluded.email, email_confirmed_at = excluded.email_confirmed_at;
+  ('c1000000-0000-4000-8000-000000000001', 'conta.existente@example.invalid', now(), now()),
+  ('c1000000-0000-4000-8000-000000000002', 'codigo.novo@example.invalid', now(), null)
+on conflict (id) do update set email = excluded.email, email_confirmed_at = excluded.email_confirmed_at, last_sign_in_at = excluded.last_sign_in_at;
 
 insert into public.gestao_convites (codigo, email, empresa_id, status, criado_por)
 values

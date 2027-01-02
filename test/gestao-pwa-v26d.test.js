@@ -36,7 +36,7 @@ test('a Gestão tem manifesto, ícones e cache próprios sem mexer no armazename
   assert.equal(index.includes('id="dica-instalar-gestao"'), true);
   assert.equal(pagina.includes('beforeinstallprompt'), true);
   assert.equal(pagina.includes("register('sw.js')"), true);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v28'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v29'"), true);
   assert.equal(sw.includes('manifest-gestao.webmanifest'), true);
   assert.equal(sw.includes('icon-gestao-192.png'), true);
   assert.equal(sw.includes('gestao.html'), true);

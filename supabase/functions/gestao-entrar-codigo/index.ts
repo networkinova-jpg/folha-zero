@@ -2,6 +2,8 @@
 // A chave de serviço fica só no ambiente do servidor. O cliente nunca a recebe.
 // Reserva o código, cria sessão só para conta deste fluxo e confirma o uso depois.
 // Conta já existente não recebe sessão por código. A busca da conta não usa lista paginada.
+// Se a conta nasceu neste fluxo e a marca falhou, a próxima entrada marca de novo
+// só quando a conta nunca entrou e não tem outro papel.
 // Não envia e-mail e não usa SMTP. generateLink fica só no servidor.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
@@ -52,13 +54,21 @@ Deno.serve(async (req) => {
   };
 
   try {
-    if (reservado.data.criar_conta === true) {
-      const criado = await admin.auth.admin.createUser({ email, email_confirm: true });
-      if (criado.error || !criado.data || !criado.data.user) {
-        await liberar();
-        return resposta(401, { ok: false, motivo: 'use_google' });
+    if (reservado.data.criar_conta === true || reservado.data.marcar_conta === true) {
+      if (reservado.data.criar_conta === true) {
+        const criado = await admin.auth.admin.createUser({ email, email_confirm: true });
+        if (criado.error && !(criado.data && criado.data.user)) {
+          const recuperado = await admin.rpc('gestao_marcar_conta_por_email', { p_email: email });
+          if (recuperado.error || !recuperado.data || recuperado.data.ok !== true) {
+            await liberar();
+            return resposta(401, { ok: false, motivo: 'use_google' });
+          }
+        }
       }
-      const marcado = await admin.rpc('gestao_marcar_conta_codigo', { p_user: criado.data.user.id, p_email: email });
+      let marcado = await admin.rpc('gestao_marcar_conta_por_email', { p_email: email });
+      if (marcado.error || !marcado.data || marcado.data.ok !== true) {
+        marcado = await admin.rpc('gestao_marcar_conta_por_email', { p_email: email });
+      }
       if (marcado.error || !marcado.data || marcado.data.ok !== true) {
         await liberar();
         return resposta(500, { ok: false, motivo: 'conta' });

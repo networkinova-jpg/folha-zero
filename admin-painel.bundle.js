@@ -377,6 +377,14 @@
             return "sessao_expirada";
           }
           if (msg.includes("nao_proprietario")) return "recusa";
+          if (code === "PGRST202" || msg.includes("pgrst202") || msg.includes("could not find the function") || msg.includes("schema cache")) {
+            return "sql_ausente";
+          }
+          if (msg.includes("gerente_varias_empresas")) return "gerente_varias_empresas";
+          if (msg.includes("empresa_arquivada")) return "empresa_arquivada";
+          if (msg.includes("empresa_ausente")) return "empresa_ausente";
+          if (msg.includes("pedido_indisponivel")) return "pedido_indisponivel";
+          if (msg.includes("convite_invalido")) return "convite_invalido";
           return "erro_temporario";
         }
         function empresaAceita(nome) {
@@ -21543,7 +21551,7 @@ ${suffix}`;
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 5e3);
   }
   function selo(status) {
     const s = String(status || "").toLowerCase();
@@ -21660,8 +21668,7 @@ ${suffix}`;
           }
           return { ok: false, tipo: "sessao_expirada" };
         }
-        if (tipo === "recusa" || tipo === "sessao_expirada") return { ok: false, tipo };
-        return { ok: false, tipo: "erro_temporario" };
+        return { ok: false, tipo };
       }
     };
   }
@@ -21713,13 +21720,24 @@ ${suffix}`;
     tabelaSimples($("tabela-convites"), ["E-mail", "Tipo", "Status"], (convites || []).map((item) => [item.email || "Sem e-mail", item.tipo || "", item.status || ""]), "Nenhum convite ainda. Crie um convite e envie voc\xEA mesmo.", (indice) => {
       const item = (convites || [])[indice];
       if (!item || item.status !== "rascunho") return [];
-      return [
-        botao("Editar", () => editarConvite(supabaseAtual, item)),
-        botao("Excluir", () => {
-          if (!window.confirm("Excluir o convite de " + (item.email || "") + "?")) return;
-          return cancelarConvitePainel(item);
-        })
-      ];
+      const acoes = [];
+      if (item.codigo) {
+        acoes.push(botao("Copiar c\xF3digo do convite", async () => {
+          try {
+            await navigator.clipboard.writeText(item.codigo);
+            texto("st-convite", "C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
+          } catch (_) {
+            texto("st-convite", "C\xF3digo do convite: " + item.codigo);
+          }
+        }));
+      }
+      if (item.tipo === "gerente") acoes.push(botao("Gerar c\xF3digo de acesso", () => gerarCodigoPainel(item)));
+      acoes.push(botao("Editar", () => editarConvite(supabaseAtual, item)));
+      acoes.push(botao("Excluir", () => {
+        if (!window.confirm("Excluir o convite de " + (item.email || "") + "?")) return;
+        return cancelarConvitePainel(item);
+      }));
+      return acoes;
     });
     (convites || []).forEach((item) => {
       const bloco = cartao();
@@ -21731,6 +21749,16 @@ ${suffix}`;
       topo.appendChild(selo(item.status));
       bloco.appendChild(topo);
       bloco.appendChild(linha([item.tipo]));
+      if (item.status === "rascunho" && item.codigo) {
+        bloco.appendChild(botao("Copiar c\xF3digo do convite", async () => {
+          try {
+            await navigator.clipboard.writeText(item.codigo);
+            texto("st-convite", "C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
+          } catch (_) {
+            texto("st-convite", "C\xF3digo do convite: " + item.codigo);
+          }
+        }));
+      }
       if (item.tipo === "gerente" && item.status === "rascunho") {
         bloco.appendChild(botao("Gerar c\xF3digo de acesso", () => gerarCodigoPainel(item)));
       }
@@ -21944,9 +21972,33 @@ ${suffix}`;
   }
   function mostrarCodigoGerado(email, codigo, link) {
     codigoAcessoAtual = { email, codigo, link };
-    texto("st-codigo-acesso", "C\xF3digo de acesso: " + codigo + ". Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.");
+    const frase = "C\xF3digo de acesso: " + codigo + ". Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho. N\xE3o \xE9 o c\xF3digo do convite.";
+    texto("st-codigo-acesso", frase);
+    texto("st-convite", frase);
     if ($("btn-codigo-copiar")) $("btn-codigo-copiar").classList.remove("hidden");
     if ($("btn-codigo-whatsapp")) $("btn-codigo-whatsapp").classList.remove("hidden");
+    const statusConvite = $("st-convite");
+    if (statusConvite && statusConvite.parentElement) {
+      let caixa = $("acoes-codigo-convite");
+      if (!caixa) {
+        caixa = document.createElement("div");
+        caixa.id = "acoes-codigo-convite";
+        caixa.className = "actions";
+        statusConvite.parentElement.appendChild(caixa);
+      }
+      caixa.replaceChildren();
+      caixa.appendChild(botao("Copiar c\xF3digo de acesso", async () => {
+        try {
+          await navigator.clipboard.writeText(codigoAcessoAtual.codigo);
+          texto("st-convite", "C\xF3digo de acesso copiado.");
+        } catch (_) {
+          texto("st-convite", frase);
+        }
+      }));
+      caixa.appendChild(botao("Enviar c\xF3digo de acesso no WhatsApp", () => {
+        window.open(C.linkWhatsApp(codigoAcessoAtual.link, codigoAcessoAtual.email, codigoAcessoAtual.codigo), "_blank", "noopener");
+      }));
+    }
   }
   async function gerarCodigoPainel(convite) {
     const item = empresaMarcaAtual() || (cacheListas.empresas || []).find((empresa) => empresa.gerente_email === (convite && convite.email)) || null;
@@ -21960,7 +22012,7 @@ ${suffix}`;
       return;
     }
     const link = M.linkGestao(origemPainel(), item.slug || M.slugLimpo(item.nome));
-    if (!supabaseAtual) {
+    if (!supabaseAtual || demoPainel() || $("st-demo-painel") && !$("st-demo-painel").classList.contains("hidden")) {
       mostrarCodigoGerado(email, "123456", link);
       texto("st-codigo-acesso", "Exemplo local. C\xF3digo de acesso: 123456. Vale 2 horas.");
       return;
@@ -21979,7 +22031,7 @@ ${suffix}`;
       texto("st-codigo-acesso", "Escolha a empresa e o e-mail.");
       return;
     }
-    if (!supabaseAtual) {
+    if (!supabaseAtual || demoPainel() || $("st-demo-painel") && !$("st-demo-painel").classList.contains("hidden")) {
       texto("st-codigo-acesso", "Exemplo local. C\xF3digo revogado.");
       return;
     }
@@ -22010,7 +22062,7 @@ ${suffix}`;
         return;
       }
     }
-    if (!supabase) {
+    if (!supabase || demoPainel() || $("st-demo-painel") && !$("st-demo-painel").classList.contains("hidden")) {
       item.cor = escolha.corPadrao ? "#0f5c4a" : cor;
       if (escolha.removerLogo) item.logo_path = "";
       else if (arquivo) item.logo_path = "icons/logo-oficina-exemplo.png";
@@ -22020,8 +22072,12 @@ ${suffix}`;
       return;
     }
     let logoPath = item.logo_path || null;
-    if (escolha.removerLogo) logoPath = "";
-    else if (arquivo) {
+    if (escolha.removerLogo) {
+      logoPath = "";
+      if (item.logo_path) {
+        await supabase.storage.from("gestao-logos").remove([item.logo_path]);
+      }
+    } else if (arquivo) {
       const slug = item.slug || M.slugLimpo(item.nome);
       const ext = arquivo.type === "image/png" ? "png" : arquivo.type === "image/webp" ? "webp" : "jpg";
       logoPath = slug + "/logo." + ext;
@@ -22029,6 +22085,9 @@ ${suffix}`;
       if (envio.error) {
         texto("st-marca", "O logo n\xE3o foi enviado. Confira o tamanho e o tipo do arquivo.");
         return;
+      }
+      if (item.logo_path && item.logo_path !== logoPath) {
+        await supabase.storage.from("gestao-logos").remove([item.logo_path]);
       }
     }
     const r = await criarChamada(supabase)("painel_gravar_marca", {
@@ -22043,12 +22102,23 @@ ${suffix}`;
     texto("st-marca", escolha.removerLogo ? "Logo removido." : escolha.corPadrao ? "Cor padr\xE3o restaurada." : "Marca salva. A empresa contribui s\xF3 o logo e a cor.");
     await carregar(supabase);
   }
+  function fraseFalhaPainel(tipo, sqlAusente, generica) {
+    if (tipo === "sql_ausente") return sqlAusente;
+    if (tipo === "gerente_varias_empresas") return "Essa pessoa j\xE1 gere outra empresa ativa. Suspenda ou arquive a outra antes.";
+    if (tipo === "empresa_arquivada") return "Essa empresa est\xE1 arquivada. Restaure antes de continuar.";
+    if (tipo === "empresa_ausente") return "Empresa n\xE3o encontrada. A lista atual continua igual.";
+    if (tipo === "pedido_indisponivel") return "Esse pedido n\xE3o est\xE1 mais pendente. Atualize a lista.";
+    if (tipo === "convite_invalido") return "Confira o e-mail do convite.";
+    if (tipo === "recusa" || tipo === "sessao_expirada") return "";
+    return generica;
+  }
   function desenharEmpresas(supabase) {
     desenharMarca(supabase);
     const caixa = $("lista-empresas");
     caixa.replaceChildren();
     const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status !== "arquivada");
     const arquivadas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status === "arquivada");
+    texto("n-empresas", String(lista.length));
     if (!lista.length) vazio(caixa, "Nenhuma empresa nesta lista.");
     tabelaSimples($("tabela-empresas"), ["Empresa", "Status", "Gestor", "Licen\xE7a"], lista.map((item) => [item.nome || "Sem nome", item.status || "", item.gerente_email || "", item.licenca_validade ? "at\xE9 " + item.licenca_validade : "sem licen\xE7a"]), "Nenhuma empresa nesta lista. Cadastre o nome acima.", (indice) => {
       const item = lista[indice];
@@ -22103,7 +22173,7 @@ ${suffix}`;
       status: item.licenca_status || (item.licenca_validade ? "ativa" : item.degustacao_fim ? "degusta\xE7\xE3o" : "sem prazo"),
       detalhe: item.licenca_validade ? "licen\xE7a at\xE9 " + item.licenca_validade : item.degustacao_fim ? "degusta\xE7\xE3o at\xE9 " + item.degustacao_fim : "Sem prazo definido"
     }));
-    const empresas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome)).map((item) => ({
+    const empresas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status !== "arquivada").map((item) => ({
       titulo: item.nome,
       status: item.licenca_status || (item.licenca_validade ? "ativa" : "sem prazo"),
       detalhe: item.licenca_validade ? "licen\xE7a at\xE9 " + item.licenca_validade : "Sem prazo definido"
@@ -22217,9 +22287,11 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_arquivar_empresa", { p_empresa: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario" || feito.tipo === "sql_ausente") return avisar("O banco ainda n\xE3o aceita arquivar empresa. A lista atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita arquivar empresa. A lista atual continua igual.", "N\xE3o foi poss\xEDvel arquivar agora. A lista atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
+    avisar("Empresa arquivada. Os prestadores continuam ligados at\xE9 sa\xEDrem na aba Conta.");
     await carregar(supabase);
   }
   async function restaurarEmpresa(supabase, item) {
@@ -22233,7 +22305,8 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_restaurar_empresa", { p_empresa: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario" || feito.tipo === "sql_ausente") return avisar("O banco ainda n\xE3o aceita restaurar empresa.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita restaurar empresa.", "N\xE3o foi poss\xEDvel restaurar agora. A empresa continua arquivada.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -22252,7 +22325,8 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_editar_empresa", { p_empresa: item.id, p_nome: String(nome).trim(), p_email: String(email).trim() });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita editar empresa. Os dados atuais continuam iguais.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita editar empresa. Os dados atuais continuam iguais.", "N\xE3o foi poss\xEDvel editar agora. Os dados atuais continuam iguais.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     if (feito.data && feito.data.convite_gestor) {
@@ -22268,7 +22342,8 @@ ${suffix}`;
     if (!supabase) return;
     const feito = await criarChamada(supabase)("painel_editar_convite", { p_convite: item.id, p_email: String(email).trim() });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita editar convite. O convite atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita editar convite. O convite atual continua igual.", "N\xE3o foi poss\xEDvel editar o convite agora. O convite atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -22278,7 +22353,8 @@ ${suffix}`;
     if (!supabase) return;
     const feito = await criarChamada(supabase)("painel_cancelar_convite", { p_convite: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita excluir convite. O convite atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita excluir convite. O convite atual continua igual.", "N\xE3o foi poss\xEDvel excluir o convite agora. O convite atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -22301,7 +22377,11 @@ ${suffix}`;
   async function decidir(supabase, id, aprovar) {
     const chamar = criarChamada(supabase);
     const feito = await chamar("painel_decidir_pedido", { p_pedido: id, p_aprovar: aprovar });
-    if (!feito.ok) return mostrar(feito.tipo);
+    if (!feito.ok) {
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita decidir este pedido.", "N\xE3o foi poss\xEDvel decidir agora. O pedido continua pendente.");
+      if (frase) return avisar(frase);
+      return mostrar(feito.tipo);
+    }
     await carregar(supabase);
   }
   async function agir(supabase, nome, args) {
@@ -22340,7 +22420,7 @@ ${suffix}`;
     texto("chip-conta", "Dono");
     texto("n-ativas", "12");
     texto("n-vencem", "2");
-    texto("n-empresas", "3");
+    texto("n-empresas", "2");
     texto("n-alertas", "4");
     const aviso = $("st-demo-painel");
     if (aviso) aviso.classList.remove("hidden");
@@ -22357,7 +22437,9 @@ ${suffix}`;
     ] });
     desenharConviteGestor([{ email: "gestor@example.invalid", tipo: "gerente", status: "rascunho", codigo: "exemplo26" }]);
     cacheListas.convites = [{ id: "conv-demo", email: "gestor@example.invalid", tipo: "gerente", status: "rascunho", codigo: "exemplo26" }];
-    tabelaSimples($("tabela-convites"), ["E-mail", "Tipo", "Status"], [["gestor@example.invalid", "gerente", "enviado"]], "Nenhum convite ainda. Crie um convite e envie voc\xEA mesmo.", () => [
+    tabelaSimples($("tabela-convites"), ["E-mail", "Tipo", "Status"], [["gestor@example.invalid", "gerente", "rascunho"]], "Nenhum convite ainda. Crie um convite e envie voc\xEA mesmo.", () => [
+      botao("Copiar c\xF3digo do convite", () => avisar("C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.")),
+      botao("Gerar c\xF3digo de acesso", () => gerarCodigoPainel({ email: "gestor@example.invalid" })),
       botao("Editar", () => avisar("Exemplo local.")),
       botao("Excluir", () => avisar("Exemplo local."))
     ]);
@@ -22369,6 +22451,8 @@ ${suffix}`;
       nome.textContent = "gestor@example.invalid";
       bloco.appendChild(nome);
       bloco.appendChild(selo("rascunho"));
+      bloco.appendChild(botao("Copiar c\xF3digo do convite", () => avisar("C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.")));
+      bloco.appendChild(botao("Gerar c\xF3digo de acesso", () => gerarCodigoPainel({ email: "gestor@example.invalid" })));
       bloco.appendChild(botao("Editar", () => avisar("Exemplo local.")));
       bloco.appendChild(botao("Excluir", () => avisar("Exemplo local.")));
       caixaConvitesDemo.appendChild(bloco);

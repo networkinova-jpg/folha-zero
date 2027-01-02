@@ -291,6 +291,12 @@ function pintarGerente() {
     const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
     const situacao = convite.status === 'rascunho' ? 'Aguardando aceite do prestador' : convite.status;
     bloco.appendChild(paragrafo([convite.email, equipeConvite ? equipeConvite.nome : '', situacao].filter(Boolean).join(' · ')));
+    if (convite.status === 'rascunho' && convite.codigo) {
+      bloco.appendChild(botao('Copiar código do convite', async () => {
+        try { await navigator.clipboard.writeText(convite.codigo); texto('st-convite', 'Código do convite copiado. O prestador usa este código em Mais opções, na aba Conta. Não é o código de acesso de 6 números.'); }
+        catch (_) { texto('st-convite', 'Código do convite: ' + convite.codigo); }
+      }));
+    }
     if (convite.status === 'rascunho') {
       bloco.appendChild(botao('Gerar código de acesso', () => gerarCodigoPrestador(convite.email)));
       bloco.appendChild(botao('Cancelar', () => {
@@ -1429,8 +1435,10 @@ $('form-convite').addEventListener('submit', async (ev) => {
   salvandoConvite = true;
   b.disabled = true;
   try {
+    let codigoConvite = '';
     if (estado.demonstracao) {
-      dados.convites.push({ id: 'local-c', email: email, equipe_id: equipe, status: 'rascunho' });
+      codigoConvite = 'exemplo11';
+      dados.convites.push({ id: 'local-c', codigo: codigoConvite, email: email, equipe_id: equipe, status: 'rascunho' });
       desenhar();
     } else {
       const r = await criarChamada(supabaseAtual)('gestao_criar_convite', { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
@@ -1440,12 +1448,13 @@ $('form-convite').addEventListener('submit', async (ev) => {
         await carregarGerente();
         return;
       }
-      dados.convites = (dados.convites || []).concat([{ id: 'novo-' + Date.now(), email: email, equipe_id: equipe, status: 'rascunho' }]);
+      codigoConvite = r.data && r.data.codigo || '';
+      dados.convites = (dados.convites || []).concat([{ id: 'novo-' + Date.now(), codigo: codigoConvite, email: email, equipe_id: equipe, status: 'rascunho' }]);
       desenhar();
       await carregarGerente();
     }
     $('conv-email').value = '';
-    texto('st-convite', (estado.demonstracao ? 'Exemplo local. ' : '') + 'Convite criado para ' + email + '. Gere o código de acesso e envie você mesmo. O prestador entra no app com este e-mail e aceita na aba Conta. Nenhum e-mail foi enviado.');
+    texto('st-convite', (estado.demonstracao ? 'Exemplo local. ' : '') + 'Convite criado para ' + email + '. O prestador entra no app com este e-mail e aceita na aba Conta. Se precisar, copie o código do convite. O código de acesso de 6 números é outra coisa. Nenhum e-mail foi enviado.');
   } finally {
     salvandoConvite = false;
     b.disabled = false;

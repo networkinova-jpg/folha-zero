@@ -64,6 +64,8 @@ test('a entrada da Gestão pede e-mail e código, com Google visível e sem cada
   assert.equal(edge.includes('gestao_reservar_codigo'), true);
   assert.equal(edge.includes('gestao_liberar_codigo'), true);
   assert.equal(edge.includes('gestao_confirmar_codigo'), true);
+  assert.equal(edge.includes('gestao_marcar_conta_por_email'), true);
+  assert.equal(edge.includes('marcar_conta'), true);
   assert.equal(edge.includes('smtp'), false);
   assert.equal(edge.includes('service_role'), false);
   assert.equal(edge.includes('SUPABASE_SERVICE_ROLE_KEY'), true);
@@ -88,10 +90,20 @@ test('o código de acesso não usa Math.random e o WhatsApp só abre o compartil
   assert.equal(seguro.includes('use_google'), true);
   assert.equal(marcaSql.includes('revoke usage on schema private from anon'), true);
   assert.equal(marcaSql.includes('drop policy if exists gestao_logos_leitura'), true);
+  const revisao = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102182000_gestao_revisao_fase2.sql'), 'utf8');
+  assert.equal(revisao.includes("'status_antes_arquivo', e.status_antes_arquivo"), true);
+  assert.equal(revisao.includes("'slug', e.slug"), true);
+  assert.equal(revisao.includes('gestao_logos_dono_select'), true);
+  assert.equal(revisao.includes("to authenticated"), true);
+  assert.equal(revisao.includes('to anon, authenticated'), false);
+  assert.equal(revisao.includes('last_sign_in_at is null'), true);
   assert.equal(gestao.includes('window.open(C.linkWhatsApp'), true);
   assert.equal(gestao.includes("texto('st-convite', 'Código de acesso: ' + codigoGerado"), true);
   assert.equal(/gerarCodigoPrestador[\s\S]*window\.open\(C\.linkWhatsApp/.test(gestao), true);
   assert.equal(gestao.includes('Copiar código'), true);
+  assert.equal(gestao.includes('Copiar código do convite'), true);
+  assert.equal(painel.includes('Copiar código do convite'), true);
+  assert.equal(fs.readFileSync(path.join(raiz, 'index.html'), 'utf8').includes('Não é o código de acesso de 6 números'), true);
   assert.equal(codigo.linkWhatsApp('https://exemplo.test/gestao.html?e=oficina', 'gestor@example.invalid', '123456').startsWith('https://wa.me/?text='), true);
   assert.equal(admin.includes('Link da Gestão da empresa'), true);
   assert.equal(admin.includes('Gerar código de acesso'), true);
@@ -101,7 +113,7 @@ test('o código de acesso não usa Math.random e o WhatsApp só abre o compartil
   assert.equal(admin.includes('\u2014'), false);
 });
 
-test('a leitura anônima da marca não abre dado privado e o cache sobe para v28', () => {
+test('a leitura anônima da marca não abre dado privado e o cache sobe para v29', () => {
   const sql = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102160000_gestao_marca_empresa.sql'), 'utf8');
   const docs = fs.readFileSync(path.join(raiz, 'docs/gestao-marca-v27.md'), 'utf8');
   const marcaJs = fs.readFileSync(path.join(raiz, 'gestao-marca.js'), 'utf8');
@@ -124,6 +136,6 @@ test('a leitura anônima da marca não abre dado privado e o cache sobe para v28
   assert.equal(painel.includes("localStorage.getItem('folhazero_v1')"), false);
   assert.equal(marcaJs.includes('localStorage.removeItem'), false);
   assert.equal(index.includes('Folha Zero'), true);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v28'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v29'"), true);
   assert.equal(sw.includes("k.startsWith('folha-zero-') && k !== CACHE"), true);
 });
