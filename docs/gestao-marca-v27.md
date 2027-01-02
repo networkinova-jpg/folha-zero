@@ -26,7 +26,7 @@ O Dono ou o gestor gera um código de 6 dígitos no Painel ou na Gestão. O cód
 
 O código só entra em conta criada por este fluxo. Conta que já existe, inclusive a do Dono, de outro gestor ou de outro prestador, entra com Google e aceita o convite depois. O código também deixa de valer se a conta ganhar outro papel ou vínculo com outra empresa.
 
-Se a conta foi criada e a marca do fluxo falhou, a próxima entrada marca de novo só quando a conta nunca entrou, não é Dono e não tem vínculo. Conta que já entrou continua pedindo Google.
+Se a conta foi criada por este fluxo e a marca falhou, a próxima entrada marca de novo só quando `app_metadata.folha_codigo_acesso` ficou gravado, a conta nunca entrou, não é Dono e não tem vínculo. Conta criada de outro jeito, mesmo sem nunca ter entrado, continua pedindo Google.
 
 O código do convite da equipe continua aceito na Conta, em Mais opções, e na Gestão. Esse código não é o código de acesso de 6 números.
 

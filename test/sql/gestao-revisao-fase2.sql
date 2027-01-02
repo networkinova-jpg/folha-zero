@@ -49,10 +49,25 @@ begin
     raise exception 'conta que ja entrou foi marcada';
   end if;
 
-  -- conta criada e ainda sem marca, nunca entrou, pode ser recuperada
-  insert into auth.users (id, email, email_confirmed_at, last_sign_in_at)
-  values ('c1000000-0000-4000-8000-000000000099', 'codigo.orfa@example.invalid', now(), null)
-  on conflict (id) do update set email = excluded.email, last_sign_in_at = null;
+  -- conta criada de outro jeito, mesmo sem entrar, nao pode ser recuperada
+  insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, raw_app_meta_data)
+  values ('c1000000-0000-4000-8000-000000000077', 'outra.origem@example.invalid', now(), null, '{"provider":"email"}'::jsonb)
+  on conflict (id) do update set email = excluded.email, last_sign_in_at = null, raw_app_meta_data = excluded.raw_app_meta_data;
+  insert into public.gestao_convites (codigo, email, empresa_id, status, criado_por)
+  values ('convoutra1', 'outra.origem@example.invalid', empresa_id, 'rascunho', 'a1000000-0000-4000-8000-000000000001')
+  on conflict (codigo) do nothing;
+  if private.gestao_conta_codigo_permitida('outra.origem@example.invalid', empresa_id, 'equipe') is distinct from 'use_google' then
+    raise exception 'conta de outra origem ficou recuperavel';
+  end if;
+  marcado := private.gestao_marcar_conta_por_email('outra.origem@example.invalid');
+  if marcado ->> 'ok' is distinct from 'false' then
+    raise exception 'conta de outra origem foi marcada';
+  end if;
+
+  -- conta criada por este fluxo, ainda sem marca, pode ser recuperada
+  insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, raw_app_meta_data)
+  values ('c1000000-0000-4000-8000-000000000099', 'codigo.orfa@example.invalid', now(), null, '{"folha_codigo_acesso":true}'::jsonb)
+  on conflict (id) do update set email = excluded.email, last_sign_in_at = null, raw_app_meta_data = excluded.raw_app_meta_data;
   insert into public.gestao_convites (codigo, email, empresa_id, status, criado_por)
   values ('convorfa01', 'codigo.orfa@example.invalid', empresa_id, 'rascunho', 'a1000000-0000-4000-8000-000000000001')
   on conflict (codigo) do nothing;
@@ -119,5 +134,45 @@ begin
       and empresa_id = 'a2000000-0000-4000-8000-000000000001'
   ) then
     raise exception 'aceite do convite nao criou vinculo';
+  end if;
+end $$;
+
+-- depois de todas as migrações, as funções do PR 7 continuam no lugar
+do $$
+declare
+  enviar text;
+  retirar text;
+  situacao text;
+  lista text;
+begin
+  select pg_catalog.pg_get_functiondef('private.gestao_enviar_carro(uuid,text,text,text,text,text,text,date,text,date,text,jsonb)'::regprocedure)
+    into enviar;
+  select pg_catalog.pg_get_functiondef('private.gestao_retirar_carro(uuid,text,text)'::regprocedure)
+    into retirar;
+  select pg_catalog.pg_get_functiondef('private.painel_situacao_empresa(uuid,text)'::regprocedure)
+    into situacao;
+  select pg_catalog.pg_get_functiondef('private.painel_listar_empresas()'::regprocedure)
+    into lista;
+  if enviar is null or position('and empresa_id = p_empresa' in enviar) = 0 or position('status = ''ativo''' in enviar) = 0 then
+    raise exception 'envio final perdeu o recorte por empresa';
+  end if;
+  if retirar is null or position('and empresa_id = p_empresa' in retirar) = 0 then
+    raise exception 'retirada final perdeu o recorte por empresa';
+  end if;
+  if situacao is null or position('empresa_arquivada' in situacao) = 0 then
+    raise exception 'situacao final nao protege empresa arquivada';
+  end if;
+  if lista is null
+     or position('status_antes_arquivo' in lista) = 0
+     or position('slug' in lista) = 0
+     or position('logo_path' in lista) = 0
+     or position('cor' in lista) = 0 then
+    raise exception 'lista final perdeu campos do arquivo ou da marca';
+  end if;
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'gestao_carros_empresa_prestador_origem'
+  ) then
+    raise exception 'carro continua unico sem a empresa';
   end if;
 end $$;

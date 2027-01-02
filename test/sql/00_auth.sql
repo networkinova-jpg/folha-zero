@@ -27,6 +27,7 @@ alter table auth.users add column if not exists deleted_at timestamptz;
 alter table auth.users add column if not exists banned_until timestamptz;
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
 alter table auth.users add column if not exists raw_user_meta_data jsonb;
+alter table auth.users add column if not exists raw_app_meta_data jsonb;
 
 create or replace function auth.uid()
 returns uuid

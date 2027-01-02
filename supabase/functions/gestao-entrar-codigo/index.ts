@@ -3,7 +3,8 @@
 // Reserva o código, cria sessão só para conta deste fluxo e confirma o uso depois.
 // Conta já existente não recebe sessão por código. A busca da conta não usa lista paginada.
 // Se a conta nasceu neste fluxo e a marca falhou, a próxima entrada marca de novo
-// só quando a conta nunca entrou e não tem outro papel.
+// só quando app_metadata.folha_codigo_acesso ficou gravado, a conta nunca entrou
+// e não tem outro papel. Conta criada de outro jeito não é recuperada.
 // Não envia e-mail e não usa SMTP. generateLink fica só no servidor.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.0';
@@ -56,7 +57,11 @@ Deno.serve(async (req) => {
   try {
     if (reservado.data.criar_conta === true || reservado.data.marcar_conta === true) {
       if (reservado.data.criar_conta === true) {
-        const criado = await admin.auth.admin.createUser({ email, email_confirm: true });
+        const criado = await admin.auth.admin.createUser({
+          email,
+          email_confirm: true,
+          app_metadata: { folha_codigo_acesso: true }
+        });
         if (criado.error && !(criado.data && criado.data.user)) {
           const recuperado = await admin.rpc('gestao_marcar_conta_por_email', { p_email: email });
           if (recuperado.error || !recuperado.data || recuperado.data.ok !== true) {

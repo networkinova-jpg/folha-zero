@@ -66,6 +66,8 @@ test('a entrada da Gestão pede e-mail e código, com Google visível e sem cada
   assert.equal(edge.includes('gestao_confirmar_codigo'), true);
   assert.equal(edge.includes('gestao_marcar_conta_por_email'), true);
   assert.equal(edge.includes('marcar_conta'), true);
+  assert.equal(edge.includes('folha_codigo_acesso'), true);
+  assert.equal(edge.includes('app_metadata'), true);
   assert.equal(edge.includes('smtp'), false);
   assert.equal(edge.includes('service_role'), false);
   assert.equal(edge.includes('SUPABASE_SERVICE_ROLE_KEY'), true);
@@ -103,6 +105,9 @@ test('o código de acesso não usa Math.random e o WhatsApp só abre o compartil
   assert.equal(gestao.includes('Copiar código'), true);
   assert.equal(gestao.includes('Copiar código do convite'), true);
   assert.equal(painel.includes('Copiar código do convite'), true);
+  assert.equal(painel.includes('Convite criado. Copie o código'), false);
+  assert.equal(painel.includes('Código:'), false);
+  assert.equal(fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102183000_gestao_conta_codigo_origem.sql'), 'utf8').includes('folha_codigo_acesso'), true);
   assert.equal(fs.readFileSync(path.join(raiz, 'index.html'), 'utf8').includes('Não é o código de acesso de 6 números'), true);
   assert.equal(codigo.linkWhatsApp('https://exemplo.test/gestao.html?e=oficina', 'gestor@example.invalid', '123456').startsWith('https://wa.me/?text='), true);
   assert.equal(admin.includes('Link da Gestão da empresa'), true);
@@ -113,7 +118,7 @@ test('o código de acesso não usa Math.random e o WhatsApp só abre o compartil
   assert.equal(admin.includes('\u2014'), false);
 });
 
-test('a leitura anônima da marca não abre dado privado e o cache sobe para v29', () => {
+test('a leitura anônima da marca não abre dado privado e o cache sobe para v30', () => {
   const sql = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102160000_gestao_marca_empresa.sql'), 'utf8');
   const docs = fs.readFileSync(path.join(raiz, 'docs/gestao-marca-v27.md'), 'utf8');
   const marcaJs = fs.readFileSync(path.join(raiz, 'gestao-marca.js'), 'utf8');
@@ -136,6 +141,6 @@ test('a leitura anônima da marca não abre dado privado e o cache sobe para v29
   assert.equal(painel.includes("localStorage.getItem('folhazero_v1')"), false);
   assert.equal(marcaJs.includes('localStorage.removeItem'), false);
   assert.equal(index.includes('Folha Zero'), true);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v29'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v30'"), true);
   assert.equal(sw.includes("k.startsWith('folha-zero-') && k !== CACHE"), true);
 });

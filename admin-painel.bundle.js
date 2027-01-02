@@ -21538,12 +21538,20 @@ ${suffix}`;
     });
   }
   function mostrar(tipo) {
-    if (tipo !== "dono") texto("chip-conta", "");
-    if (tipo === "dono") aplicarVista({ sessao: true, dono: true });
-    else if (tipo === "recusa") aplicarVista({ sessao: true, dono: false });
-    else if (tipo === "sessao_expirada") aplicarVista({ sessao: true, dono: false, situacao: "sessao_expirada" });
-    else if (tipo === "erro_temporario") aplicarVista({ sessao: true, dono: false, situacao: "erro_temporario" });
-    else aplicarVista({ sessao: false, dono: false });
+    if (tipo === "dono") {
+      aplicarVista({ sessao: true, dono: true });
+      return;
+    }
+    if (tipo === "recusa" || tipo === "sessao_expirada" || tipo === "erro_temporario" || tipo === "sql_ausente" || tipo === "entrada") {
+      texto("chip-conta", "");
+      if (tipo === "recusa") aplicarVista({ sessao: true, dono: false });
+      else if (tipo === "sessao_expirada") aplicarVista({ sessao: true, dono: false, situacao: "sessao_expirada" });
+      else if (tipo === "erro_temporario" || tipo === "sql_ausente") aplicarVista({ sessao: true, dono: false, situacao: "erro_temporario" });
+      else aplicarVista({ sessao: false, dono: false });
+      return;
+    }
+    const frase = fraseFalhaPainel(tipo, "N\xE3o foi poss\xEDvel concluir agora. Tente de novo.", "N\xE3o foi poss\xEDvel concluir agora. Tente de novo.");
+    if (frase) avisar(frase);
   }
   function avisar(msg) {
     const el = $("ux-toast");
@@ -21727,7 +21735,7 @@ ${suffix}`;
             await navigator.clipboard.writeText(item.codigo);
             texto("st-convite", "C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
           } catch (_) {
-            texto("st-convite", "C\xF3digo do convite: " + item.codigo);
+            texto("st-convite", "N\xE3o foi poss\xEDvel copiar o c\xF3digo do convite. Tente de novo.");
           }
         }));
       }
@@ -21755,7 +21763,7 @@ ${suffix}`;
             await navigator.clipboard.writeText(item.codigo);
             texto("st-convite", "C\xF3digo do convite copiado. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
           } catch (_) {
-            texto("st-convite", "C\xF3digo do convite: " + item.codigo);
+            texto("st-convite", "N\xE3o foi poss\xEDvel copiar o c\xF3digo do convite. Tente de novo.");
           }
         }));
       }
@@ -21958,7 +21966,7 @@ ${suffix}`;
           await navigator.clipboard.writeText(codigoAcessoAtual.codigo);
           texto("st-codigo-acesso", "C\xF3digo copiado.");
         } catch (_) {
-          texto("st-codigo-acesso", "C\xF3digo: " + codigoAcessoAtual.codigo);
+          texto("st-codigo-acesso", "C\xF3digo de acesso: " + codigoAcessoAtual.codigo);
         }
       });
     }
@@ -22387,7 +22395,11 @@ ${suffix}`;
   async function agir(supabase, nome, args) {
     const chamar = criarChamada(supabase);
     const feito = await chamar(nome, args);
-    if (!feito.ok) return mostrar(feito.tipo);
+    if (!feito.ok) {
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita esta a\xE7\xE3o.", "N\xE3o foi poss\xEDvel concluir agora. Tente de novo.");
+      if (frase) return avisar(frase);
+      return mostrar(feito.tipo);
+    }
     await carregar(supabase);
   }
   async function sair() {
@@ -22518,8 +22530,12 @@ ${suffix}`;
       p_tipo: $("conv-tipo").value,
       p_empresa: null
     });
-    if (!criado.ok) return mostrar(criado.tipo);
-    texto("st-convite", "Convite criado. Gere o c\xF3digo de acesso na empresa e envie voc\xEA mesmo. Nenhum e-mail foi enviado.");
+    if (!criado.ok) {
+      const frase = fraseFalhaPainel(criado.tipo, "O banco ainda n\xE3o aceita criar este convite.", "N\xE3o foi poss\xEDvel criar o convite agora.");
+      if (frase) return avisar(frase);
+      return mostrar(criado.tipo);
+    }
+    texto("st-convite", "Convite criado. Se precisar, use Copiar c\xF3digo do convite na lista. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros. Nenhum e-mail foi enviado.");
     await carregar(supabase);
   });
   if ($("form-gestor")) $("form-gestor").addEventListener("submit", async (ev) => {
@@ -22555,7 +22571,14 @@ ${suffix}`;
     } else {
       criado = await criarChamada(supabase)("painel_criar_empresa", { p_nome: nome, p_email: email });
     }
-    if (!criado.ok) return mostrar(criado.tipo);
+    if (!criado.ok) {
+      const frase = fraseFalhaPainel(criado.tipo, "O banco ainda n\xE3o aceita criar este convite.", "N\xE3o foi poss\xEDvel criar o convite agora.");
+      if (frase) {
+        texto("st-gestor", frase);
+        return avisar(frase);
+      }
+      return mostrar(criado.tipo);
+    }
     texto("st-gestor", "Convite criado. O gestor entra na Gest\xE3o com Google usando " + email + " e toca em Aceitar. Depois, confirme em Pedidos. Nenhum e-mail foi enviado, ent\xE3o avise o gestor.");
     await carregar(supabase);
   });
@@ -22571,7 +22594,14 @@ ${suffix}`;
       p_nome: $("emp-nome").value,
       p_email: $("emp-email").value
     });
-    if (!criado.ok) return mostrar(criado.tipo);
+    if (!criado.ok) {
+      const frase = fraseFalhaPainel(criado.tipo, "O banco ainda n\xE3o aceita criar esta empresa.", "N\xE3o foi poss\xEDvel criar a empresa agora.");
+      if (frase) {
+        texto("st-empresa", frase);
+        return avisar(frase);
+      }
+      return mostrar(criado.tipo);
+    }
     texto("st-empresa", "Empresa criada. O gestor entra na Gest\xE3o com Google usando " + $("emp-email").value.trim() + " e toca em Aceitar. Depois, confirme em Pedidos.");
     await carregar(supabase);
   });

@@ -1,4 +1,4 @@
-const CACHE = 'folha-zero-v29';
+const CACHE = 'folha-zero-v30';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './persistencia.js', './acesso.js', './copia-conta.bundle.js', './oficial-conta.bundle.js', './folha-zero-config.js', './manifest.webmanifest', './manifest-gestao.webmanifest', './manifest-gestao-worker.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-gestao-192.png', './icons/icon-gestao-512.png', './icons/logo-oficina-exemplo.png', './vendor/jspdf.umd.min.js', './vendor/jsQR.js', './admin.html', './admin-painel.bundle.js', './gestao.html', './gestao-producao.bundle.js', './404.html'];
 self.addEventListener('install', e => {
   // cache: 'reload' evita pegar arquivos velhos do cache HTTP ao instalar a versão nova

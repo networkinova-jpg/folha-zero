@@ -237,7 +237,7 @@ async function carregar(supabase) {
     if (item.codigo) {
       acoes.push(botao('Copiar código do convite', async () => {
         try { await navigator.clipboard.writeText(item.codigo); texto('st-convite', 'Código do convite copiado. Não é o código de acesso de 6 números.'); }
-        catch (_) { texto('st-convite', 'Código do convite: ' + item.codigo); }
+        catch (_) { texto('st-convite', 'Não foi possível copiar o código do convite. Tente de novo.'); }
       }));
     }
     if (item.tipo === 'gerente') acoes.push(botao('Gerar código de acesso', () => gerarCodigoPainel(item)));
@@ -261,7 +261,7 @@ async function carregar(supabase) {
     if (item.status === 'rascunho' && item.codigo) {
       bloco.appendChild(botao('Copiar código do convite', async () => {
         try { await navigator.clipboard.writeText(item.codigo); texto('st-convite', 'Código do convite copiado. Não é o código de acesso de 6 números.'); }
-        catch (_) { texto('st-convite', 'Código do convite: ' + item.codigo); }
+        catch (_) { texto('st-convite', 'Não foi possível copiar o código do convite. Tente de novo.'); }
       }));
     }
     if (item.tipo === 'gerente' && item.status === 'rascunho') {
@@ -468,7 +468,7 @@ function ligarCodigoPainel() {
     copiar.dataset.ligado = '1';
     copiar.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(codigoAcessoAtual.codigo); texto('st-codigo-acesso', 'Código copiado.'); }
-      catch (_) { texto('st-codigo-acesso', 'Código: ' + codigoAcessoAtual.codigo); }
+      catch (_) { texto('st-codigo-acesso', 'Código de acesso: ' + codigoAcessoAtual.codigo); }
     });
   }
   const zap = $('btn-codigo-whatsapp');
