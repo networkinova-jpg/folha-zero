@@ -4,6 +4,7 @@
   const CHAVE_ESCOLHA = 'folhazero_gestao_escolhas';
   const CHAVE_APARELHO = 'folhazero_gestao_dispositivo';
   const CHAVE_PADRAO = 'folhazero_gestao_padrao';
+  const CHAVE_RETIRADA = 'folhazero_gestao_retiradas';
   const PROIBIDOS = ['valor', 'ajudante', 'desconto', 'quinzena', 'obs', 'observacao', 'aliquota', 'documento', 'empresa'];
 
   const MOTIVOS_GESTAO = [
@@ -127,9 +128,30 @@
     return (entries || []).filter((e) => e && e.id && mapa[e.id] === true).map((e) => e.id);
   }
 
+  function retiradas(storage) {
+    const json = lerJson(storage, CHAVE_RETIRADA, []);
+    return Array.isArray(json) ? json.filter((id) => typeof id === 'string' && id) : [];
+  }
+
+  function enfileirarRetirada(storage, id) {
+    if (!id) return retiradas(storage);
+    const atual = retiradas(storage);
+    if (atual.indexOf(id) < 0) atual.push(id);
+    storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
+    tirarDaFila(storage, id);
+    return atual;
+  }
+
+  function tirarRetirada(storage, id) {
+    const atual = retiradas(storage).filter((item) => item !== id);
+    storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
+    return atual;
+  }
+
   const api = {
-    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, PROIBIDOS,
-    fichaEnvio, pausaParaGestao, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
+    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, CHAVE_RETIRADA, PROIBIDOS,
+    fichaEnvio, pausaParaGestao, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados,
+    retiradas, enfileirarRetirada, tirarRetirada
   };
   root.FolhaGestaoSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

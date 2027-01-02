@@ -275,8 +275,12 @@ function desenharGestao() {
       caixa.checked = mapa[entry.id] === true;
       caixa.addEventListener('change', () => {
         Sync.marcar(localStorage, entry.id, caixa.checked);
-        if (caixa.checked) Sync.enfileirar(localStorage, [entry.id]);
-        else Sync.tirarDaFila(localStorage, entry.id);
+        if (caixa.checked) {
+          Sync.tirarRetirada(localStorage, entry.id);
+          Sync.enfileirar(localStorage, [entry.id]);
+        } else {
+          Sync.enfileirarRetirada(localStorage, entry.id);
+        }
         enviarFila();
       });
       linha.appendChild(caixa);
@@ -341,9 +345,10 @@ async function consentir() {
     Sync.definirPadrao(localStorage, true);
     Sync.compartilharNovos(localStorage, lerLancamentos());
     Sync.enfileirar(localStorage, Sync.idsCompartilhados(localStorage, lerLancamentos()));
-    await abrirAparelho(supabase, false);
+    const aparelhoOk = await abrirAparelho(supabase, false);
     await carregarPosicao(supabase);
-    await enviarFila();
+    if (aparelhoOk) await enviarFila();
+    else texto('gestao-status', 'Consentimento gravado. Há outro celular ativo nesta conta. Toque em Continuar neste aparelho para este começar a enviar. Nada é apagado.');
   } catch (_) {
     texto('gestao-status', 'O consentimento não foi gravado. Nada mudou nos lançamentos.');
   }
@@ -364,13 +369,18 @@ async function revogar() {
 async function abrirAparelho(supabase, confirmar) {
   const id = Sync.aparelho(localStorage);
   try {
-    if (confirmar) await rpc(supabase, 'gestao_dispositivo_confirmar', { p_dispositivo: id, p_rotulo: 'Folha Zero', p_confirma: true });
-    else await rpc(supabase, 'gestao_dispositivo_abrir', { p_dispositivo: id, p_rotulo: 'Folha Zero' });
+    const resposta = confirmar
+      ? await rpc(supabase, 'gestao_dispositivo_confirmar', { p_dispositivo: id, p_rotulo: 'Folha Zero', p_confirma: true })
+      : await rpc(supabase, 'gestao_dispositivo_abrir', { p_dispositivo: id, p_rotulo: 'Folha Zero' });
+    if (resposta && (resposta.motivo === 'troca_pendente' || resposta.ok === false)) {
+      texto('gestao-status', 'Outro celular está ativo nesta conta. Este aparelho não envia enquanto o outro estiver valendo. Toque em Continuar neste aparelho para trocar. Nada é apagado.');
+      return false;
+    }
     return true;
   } catch (erro) {
     const msg = String(erro && erro.message || '');
-    if (msg.indexOf('troca_pendente') >= 0) {
-      texto('gestao-status', 'Outro celular está ativo. Toque em Continuar neste aparelho para trocar. Nada é apagado.');
+    if (msg.indexOf('troca_pendente') >= 0 || msg.indexOf('aparelho_inativo') >= 0) {
+      texto('gestao-status', 'Outro celular está ativo nesta conta. Este aparelho não envia enquanto o outro estiver valendo. Toque em Continuar neste aparelho para trocar. Nada é apagado.');
       return false;
     }
     return false;
@@ -392,6 +402,7 @@ async function enviarFila() {
     if (!aparelhoOk) return;
     const entries = lerLancamentos();
     const pendentes = Sync.fila(localStorage);
+    let enviados = 0;
     for (const id of pendentes) {
       const entry = entries.find((item) => item.id === id);
       if (!entry || !Sync.escolhas(localStorage)[id]) { Sync.tirarDaFila(localStorage, id); continue; }
@@ -411,8 +422,34 @@ async function enviarFila() {
         p_pausas: ficha.pausas
       });
       Sync.tirarDaFila(localStorage, id);
+      enviados += 1;
     }
-    if (!Sync.fila(localStorage).length) texto('gestao-status', 'Vínculo ativo com ' + (posicao.empresa_nome || 'a empresa') + '. Os carros marcados estão em dia.');
+    const retiradas = Sync.retiradas(localStorage);
+    let retirados = 0;
+    for (const id of retiradas) {
+      try {
+        await rpc(supabase, 'gestao_retirar_carro', {
+          p_empresa: posicao.empresa_id,
+          p_dispositivo: Sync.aparelho(localStorage),
+          p_origem: id
+        });
+        Sync.tirarRetirada(localStorage, id);
+        retirados += 1;
+      } catch (erro) {
+        const msg = String(erro && (erro.message || erro.code) || '').toLowerCase();
+        if (msg.indexOf('could not find the function') >= 0 || msg.indexOf('pgrst202') >= 0 || msg.indexOf('schema cache') >= 0) {
+          texto('gestao-status', 'O carro saiu deste aparelho. A Gestão só some depois que o banco novo for aplicado. A fila tenta de novo.');
+          return;
+        }
+        throw erro;
+      }
+    }
+    if (enviados && retirados) texto('gestao-status', enviados + (enviados === 1 ? ' carro enviado' : ' carros enviados') + ' e ' + retirados + (retirados === 1 ? ' retirado' : ' retirados') + ' da Gestão.');
+    else if (enviados) texto('gestao-status', enviados === 1 ? '1 carro enviado.' : enviados + ' carros enviados.');
+    else if (retirados) texto('gestao-status', retirados === 1 ? '1 carro retirado da Gestão.' : retirados + ' carros retirados da Gestão.');
+    else if (!Sync.fila(localStorage).length && !Sync.retiradas(localStorage).length) {
+      texto('gestao-status', 'Vínculo ativo com ' + (posicao.empresa_nome || 'a empresa') + '. Os carros marcados estão em dia.');
+    }
   } catch (_) {
     texto('gestao-status', 'O envio não saiu agora. A fila guarda o carro para tentar de novo.');
   } finally {
@@ -542,7 +579,21 @@ async function iniciar() {
   if ($('btn-gestao-revogar')) $('btn-gestao-revogar').addEventListener('click', revogar);
   if ($('btn-gestao-aparelho')) $('btn-gestao-aparelho').addEventListener('click', async () => {
     const supabaseAtual = cliente();
-    if (supabaseAtual && await abrirAparelho(supabaseAtual, true)) await enviarFila();
+    if (!supabaseAtual) return;
+    texto('gestao-status', '');
+    if (await abrirAparelho(supabaseAtual, true)) {
+      await enviarFila();
+      if (!$('gestao-status') || !$('gestao-status').textContent || /não saiu|Outro celular/.test($('gestao-status').textContent)) {
+        texto('gestao-status', 'Este aparelho ficou ativo. Os carros marcados seguem para a Gestão.');
+      }
+    }
+  });
+  window.addEventListener('folha-carro-excluido', (ev) => {
+    const id = ev && ev.detail && ev.detail.id;
+    if (!id) return;
+    Sync.marcar(localStorage, id, false);
+    Sync.enfileirarRetirada(localStorage, id);
+    enviarFila();
   });
   if ($('btn-criar-conta')) $('btn-criar-conta').addEventListener('click', () => entrarEmail('criar'));
   if ($('btn-recuperar-senha')) $('btn-recuperar-senha').addEventListener('click', () => entrarEmail('recuperar'));

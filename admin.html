@@ -120,7 +120,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
       <h2>Agora no Folha Zero</h2>
       <p id="st-demo-painel" class="hint hidden">Exemplo local. Sem mexer no banco.</p>
       <div class="ux-kpis">
-        <div class="ux-kpi num" id="kpi-ativas" role="button" tabindex="0" aria-expanded="false" aria-controls="detalhes-usuarios-ativos" style="cursor:pointer"><b id="n-ativas">0</b><span>Usuários ativos</span><small style="display:block">Entraram ou fizeram backup em 30 dias</small></div>
+        <button type="button" class="ux-kpi num" id="kpi-ativas" aria-expanded="false" aria-controls="detalhes-usuarios-ativos" style="cursor:pointer;text-align:left;border:0;font:inherit"><b id="n-ativas">0</b><span>Usuários ativos</span><small style="display:block">Entraram ou fizeram backup em 30 dias. Toque para ver a lista.</small></button>
         <div class="ux-kpi"><b id="n-vencem">0</b><span>Licenças a vencer</span><small style="display:block">Nos próximos 7 dias</small></div>
         <div class="ux-kpi"><b id="n-empresas">0</b><span>Empresas ativas</span><small style="display:block">Empresas em uso</small></div>
         <div class="ux-kpi"><b id="n-alertas">0</b><span>Alertas</span><small style="display:block">Pedidos esperando e prazos próximos</small></div>
@@ -129,7 +129,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         <h3>Usuários ativos</h3>
         <div id="lista-usuarios-ativos"></div>
       </div>
-      <p class="hint">Toque em Usuários ativos para ver quem são. Os detalhes ficam nos menus Pessoas, Licenças, Empresas e Pedidos.</p>
+      <p class="hint">Toque em Usuários ativos para ver e-mail, papel, empresa e último acesso. Os detalhes ficam nos menus Pessoas, Licenças, Empresas e Pedidos.</p>
       <div class="card" id="convite-gestor-painel">
         <h3>Convidar gestor da empresa</h3>
         <p class="hint">Digite o nome da empresa e o e-mail do gestor. Se a empresa já existir, o convite usa essa empresa. Depois que o gestor aceitar, confirme no menu Pedidos.</p>

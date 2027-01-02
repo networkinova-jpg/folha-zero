@@ -469,9 +469,21 @@
           });
           return { minutos: Math.max(0, fim - inicio - pausa - fora), horas: true, pausa, fora };
         }
+        function campoData(carro, camel, snake) {
+          const item = carro || {};
+          return item[camel] || item[snake] || "";
+        }
         function noPeriodo(carro, inicio, fim) {
-          if (carro.dataTermino) return carro.dataTermino >= inicio && carro.dataTermino <= fim;
-          return !!carro.dataInicio && carro.dataInicio <= fim;
+          const termino = campoData(carro, "dataTermino", "data_termino");
+          const comeco = campoData(carro, "dataInicio", "data_inicio");
+          if (termino) return termino >= inicio && termino <= fim;
+          if (comeco) return comeco <= fim;
+          return true;
+        }
+        function nomeVisivel(nome, email) {
+          const limpo = String(nome || "").trim();
+          if (limpo && limpo.toLowerCase() !== "sem nome") return limpo;
+          return String(email || "").trim() || "Sem nome";
         }
         function pausaAberta(carro) {
           const lista = carro.pausas || [];
@@ -587,12 +599,12 @@
             const grupo = agruparSetor(carro.setor);
             if (!setores[grupo]) setores[grupo] = vazioSetor(grupo);
             const box = setores[grupo];
-            const aberto = !carro.dataTermino;
+            const aberto = !carro.dataTermino && carro.situacao !== "Finalizado";
             const util = tempoUtil(carro, agora);
             const equipe = bruto.equipeId || bruto.equipe_id || "sem equipe";
             const email = bruto.prestadorEmail || bruto.prestador_email || "";
             if (!equipes[equipe]) equipes[equipe] = { equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaMin: 0 };
-            if (!pessoas[email]) pessoas[email] = { email, nome: bruto.prestadorNome || bruto.prestador_nome || "Sem nome", equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaAberta: false };
+            if (!pessoas[email]) pessoas[email] = { email, nome: nomeVisivel(bruto.prestadorNome || bruto.prestador_nome, email), equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaAberta: false };
             if (aberto) {
               andamento += 1;
               box.andamento += 1;
@@ -653,8 +665,8 @@
           const listaSetores = SETORES.map((nome) => setores[nome]);
           if (setores[OUTROS] && (setores[OUTROS].andamento || setores[OUTROS].finalizados)) listaSetores.push(setores[OUTROS]);
           const media = (box) => box.comHora ? Math.round(box.tempoUtilMin / box.comHora) : null;
-          let setorMaisParado = SETORES[0];
-          let melhorParado = -1;
+          let setorMaisParado = "";
+          let melhorParado = 0;
           SETORES.concat(setores[OUTROS] ? [OUTROS] : []).forEach((nome) => {
             const box = setores[nome];
             const nota = box.etapaAnterior * 1e5 + box.pausaMin;
@@ -740,7 +752,9 @@
           fmtDuracao,
           prazoDecimal,
           partesPrazo,
-          tipoFora
+          tipoFora,
+          nomeVisivel,
+          noPeriodo
         };
         root.FolhaGestaoProducao = api;
         if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -792,6 +806,14 @@
           const nome = empresa || "a empresa";
           return "A empresa " + nome + " passa a ver OS, ve\xEDculo, setor, situa\xE7\xE3o, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observa\xE7\xE3o pessoal ficam s\xF3 no celular.";
         }
+        function nomePrestador(carro) {
+          const item = carro || {};
+          return logica().nomeVisivel(item.prestadorNome || item.prestador_nome || item.nome, item.prestadorEmail || item.prestador_email || item.email);
+        }
+        function recenciaCarro(carro) {
+          const item = carro || {};
+          return String(item.atualizadoEm || item.atualizado_em || item.dataTermino || item.data_termino || item.dataInicio || item.data_inicio || "");
+        }
         function filtrarCarros(carros, filtro2) {
           const escolha = filtro2 || {};
           return (carros || []).filter((carro) => {
@@ -810,6 +832,7 @@
         }
         function normalizarCarro(carro) {
           const ficha = logica().fichaPermitida(carro || {});
+          const email = carro && (carro.prestadorEmail || carro.prestador_email) || "";
           return {
             os: ficha.os,
             veiculo: ficha.veiculo,
@@ -822,10 +845,16 @@
             pausas: ficha.pausas,
             equipeId: carro && (carro.equipeId || carro.equipe_id) || "",
             equipeNome: carro && (carro.equipeNome || carro.equipe_nome) || "",
-            prestadorEmail: carro && (carro.prestadorEmail || carro.prestador_email) || "",
-            prestadorNome: carro && (carro.prestadorNome || carro.prestador_nome) || "Sem nome",
+            prestadorEmail: email,
+            prestadorNome: nomePrestador(carro),
+            atualizadoEm: carro && (carro.atualizadoEm || carro.atualizado_em) || "",
+            origemId: carro && (carro.origemId || carro.origem_id) || "",
             status: carro && carro.status || "ativo"
           };
+        }
+        function carroParaIndicador(carro) {
+          const n = normalizarCarro(carro);
+          return Object.assign({}, carro, n);
         }
         function carrosFora(carros, sla, agora) {
           const prazos = {};
@@ -841,15 +870,16 @@
         }
         function montarPainel(dados2, filtro2) {
           const base = dados2 || {};
+          const carros = (base.carros || []).map(carroParaIndicador);
           const geral = logica().indicadores({
-            carros: base.carros,
+            carros,
             inicio: base.inicio,
             fim: base.fim,
             agora: base.agora,
             sla: base.sla,
             equipeId: filtro2 && filtro2.equipe || ""
           });
-          const escolhidos = filtrarCarros(base.carros, filtro2);
+          const escolhidos = filtrarCarros(carros, filtro2);
           const ind = logica().indicadores({
             carros: escolhidos,
             inicio: base.inicio,
@@ -857,7 +887,7 @@
             agora: base.agora,
             sla: base.sla
           });
-          const detalhes = (base.carros || []).map((carro) => detalheCarro(carro, geral.sla, base.agora));
+          const detalhes = carros.map((carro) => detalheCarro(carro, geral.sla, base.agora));
           const osVistos = {};
           escolhidos.forEach((carro) => {
             osVistos[carro.os || "Sem OS"] = true;
@@ -887,20 +917,27 @@
             });
             card.slaRealMin = comHora ? real : null;
             card.slaEsperadoMin = esperado;
-            card.slaTexto = !comHora ? "Sem hora para somar o SLA da OS" : esperado ? logica().fmtDuracao(real) + " de " + logica().fmtDuracao(esperado) : logica().fmtDuracao(real) + ". Esta OS n\xE3o tem setor com SLA.";
+            card.slaTexto = !comHora ? "Hor\xE1rio n\xE3o informado" : esperado ? logica().fmtDuracao(real) + " de " + logica().fmtDuracao(esperado) : logica().fmtDuracao(real) + ". Esta OS n\xE3o tem setor com SLA.";
+            card.recencia = card.etapas.reduce((melhor, etapa) => {
+              const atual = recenciaCarro(etapa);
+              return atual > melhor ? atual : melhor;
+            }, "");
             return card;
-          });
+          }).sort((a, b) => String(b.recencia).localeCompare(String(a.recencia)) || String(b.os).localeCompare(String(a.os)));
           const hoje = String(base.agora || "").slice(0, 10);
-          const finalizadosHoje = (base.carros || []).filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
+          const finalizadosHoje = carros.filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
           const pessoasPorSetor = {};
           logica().SETORES.forEach((nome) => {
             pessoasPorSetor[nome] = [];
           });
           detalhes.forEach((carro) => {
-            if (carro.dataTermino || !pessoasPorSetor[carro.grupo]) return;
+            if (carro.dataTermino || carro.situacao === "Finalizado" || !pessoasPorSetor[carro.grupo]) return;
             const nome = carro.prestadorNome || "Sem nome";
             if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
           });
+          const emAndamento = detalhes.filter((carro) => !carro.dataTermino && carro.situacao !== "Finalizado").sort((a, b) => String(recenciaCarro(b)).localeCompare(String(recenciaCarro(a))));
+          const pausasResumo = resumoPausas(ind.pausas);
+          const foraOrdenado = detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || "Sem OS"]).map((carro) => Object.assign({}, carro, { atrasoMin: atrasoMinutos(carro, geral.sla, base.agora) })).sort((a, b) => (b.atrasoMin || 0) - (a.atrasoMin || 0));
           return {
             ativos: ind.inicio.andamento,
             pausados: ind.inicio.pausasAbertas,
@@ -908,18 +945,19 @@
             finalizadosHoje,
             foraSla: ind.inicio.foraSla,
             gargaloDia: ind.inicio.setorMaisParado,
+            emAndamento,
             pessoasPorSetor,
             dentro: geral.inicio.dentro,
             perto: geral.inicio.perto,
             mediaGeral: logica().fmtDuracao(geral.inicio.mediaGeralMin),
             gargalos: [ind.gargalos.etapaAnterior, ind.gargalos.maiorTempoUtil, ind.gargalos.maisPausa],
             porSetor: ind.porSetor,
-            pausas: ind.pausas,
+            pausas: pausasResumo,
             sla: geral.sla,
-            fora: detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || "Sem OS"]),
+            fora: foraOrdenado,
             equipes: base.equipes || [],
-            vinculos: base.vinculos || [],
-            convites: base.convites || [],
+            vinculos: vinculosUnicos(base.vinculos || []),
+            convites: convitesVisiveis(base.convites || [], base.vinculos || []),
             carros: detalhes.filter((carro) => osVistos[carro.os || "Sem OS"]),
             os,
             equipesResumo: resumoEquipes(detalhes, base.equipes || [], base.vinculos || [])
@@ -931,12 +969,12 @@
             const pessoas = {};
             etapas.forEach((carro) => {
               const email = carro.prestadorEmail || "";
-              if (!pessoas[email]) pessoas[email] = { email, nome: carro.prestadorNome || "Sem nome", etapas: [] };
+              if (!pessoas[email]) pessoas[email] = { email, nome: nomePrestador(carro), etapas: [] };
               pessoas[email].etapas.push(carro);
             });
             (vinculos || []).filter((item) => (item.equipe_id || item.equipeId) === equipe.id).forEach((item) => {
               const email = item.email || "";
-              if (!pessoas[email]) pessoas[email] = { email, nome: item.nome || "Sem nome", etapas: [] };
+              if (!pessoas[email]) pessoas[email] = { email, nome: logica().nomeVisivel(item.nome, email), etapas: [] };
             });
             return {
               id: equipe.id,
@@ -960,7 +998,7 @@
           const limite = referencia != null ? referencia * 60 : null;
           const pct = util.horas && limite ? Math.min(100, Math.round(util.minutos / limite * 100)) : 0;
           const atrasado = !!(util.horas && limite != null && (usouMedia ? util.minutos > limite : util.minutos >= limite));
-          const tempo = !util.horas ? "Sem hora para calcular o SLA" : limite != null ? logica().fmtDuracao(util.minutos) + " de " + logica().fmtDuracao(limite) : logica().fmtDuracao(util.minutos) + ". Este grupo n\xE3o tem SLA.";
+          const tempo = !util.horas ? "Hor\xE1rio n\xE3o informado" : limite != null ? logica().fmtDuracao(util.minutos) + " de " + logica().fmtDuracao(limite) : logica().fmtDuracao(util.minutos) + ". Este grupo n\xE3o tem SLA.";
           const pausaAberta = (n.pausas || []).filter((pausa) => !pausa.fim);
           return Object.assign({}, n, {
             grupo,
@@ -968,12 +1006,55 @@
             atrasado,
             perto: !!(util.horas && limite != null && !atrasado && util.minutos >= limite * 0.8 && !(usouMedia && util.minutos >= limite)),
             tempo,
-            horaInicioTexto: n.horaInicio || "sem hora",
-            horaPausaTexto: pausaAberta.length ? (pausaAberta[0].inicio || "").slice(11, 16) || "aberta" : "sem pausa aberta",
-            horaTerminoTexto: n.horaTermino || (n.dataTermino ? "sem hora" : "em aberto"),
+            horaInicioTexto: n.horaInicio || "",
+            horaPausaTexto: pausaAberta.length ? (pausaAberta[0].inicio || "").slice(11, 16) || "aberta" : "",
+            horaTerminoTexto: n.horaTermino || (n.dataTermino ? "" : "em aberto"),
             pausasOperacao: (n.pausas || []).filter((pausa) => !logica().tipoFora(pausa)),
             expediente: (n.pausas || []).filter((pausa) => logica().tipoFora(pausa) === logica().FIM),
             almoco: (n.pausas || []).filter((pausa) => logica().tipoFora(pausa) === logica().ALMOCO)
+          });
+        }
+        function atrasoMinutos(carro, sla, agora) {
+          const grupo = logica().agruparSetor(carro.setor);
+          const prazoItem = (sla || []).find((item) => item.setor === grupo);
+          const referencia = prazoItem && prazoItem.referenciaHoras != null ? Number(prazoItem.referenciaHoras) : logica().SLA_PADRAO;
+          const util = logica().tempoUtil(carro, agora);
+          if (!util.horas) return 0;
+          return Math.max(0, util.minutos - Math.round(referencia * 60));
+        }
+        function resumoPausas(pausas) {
+          const lista = pausas || [];
+          const total = lista.reduce((soma, item) => soma + (item.min || 0), 0);
+          return lista.map((item) => Object.assign({}, item, {
+            porcentagem: total ? Math.round((item.min || 0) * 1e3 / total) / 10 : 0
+          }));
+        }
+        function vinculosUnicos(vinculos) {
+          const vistos = {};
+          const saida = [];
+          (vinculos || []).forEach((item) => {
+            const email = String(item.email || "").toLowerCase();
+            const chave = email || String(item.vinculo || item.id || "");
+            if (!chave || vistos[chave]) {
+              if (chave && vistos[chave] && item.status === "ativo") {
+                const atual = saida[vistos[chave] - 1];
+                saida[vistos[chave] - 1] = Object.assign({}, atual, item, { nome: logica().nomeVisivel(item.nome || atual.nome, email) });
+              }
+              return;
+            }
+            vistos[chave] = saida.length + 1;
+            saida.push(Object.assign({}, item, { nome: logica().nomeVisivel(item.nome, email) }));
+          });
+          return saida;
+        }
+        function convitesVisiveis(convites, vinculos) {
+          const ativos = {};
+          (vinculos || []).forEach((item) => {
+            if (item.status === "ativo" || item.status === "pendente_consentimento") ativos[String(item.email || "").toLowerCase()] = true;
+          });
+          return (convites || []).filter((item) => {
+            if (item.status === "aceito" && ativos[String(item.email || "").toLowerCase()]) return false;
+            return true;
           });
         }
         function exemploLocal() {
@@ -1102,7 +1183,9 @@
           filtrarCarros,
           normalizarCarro,
           montarPainel,
-          exemploLocal
+          exemploLocal,
+          nomePrestador,
+          recenciaCarro
         };
         root.FolhaGestaoTela = api;
         if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -22047,11 +22130,16 @@ ${suffix}`;
   var dados = null;
   var filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
   var equipeAberta = "";
+  var osAberta = "";
   var toastTimer = 0;
   var conviteGestor = null;
   var esperaGestor = 0;
   var conferindo = false;
   var aceitandoGestor = false;
+  var atualizadoEm = 0;
+  var refreshTimer = 0;
+  var atualizando = false;
+  var ordemOs = { chave: "recente", dir: -1 };
   function texto(id, valor) {
     const el = $(id);
     if (el) el.textContent = valor == null ? "" : String(valor);
@@ -22101,12 +22189,37 @@ ${suffix}`;
   function periodoAtual() {
     const d = /* @__PURE__ */ new Date();
     const p = (n) => String(n).padStart(2, "0");
-    const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
     return {
-      inicio: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-01",
-      fim: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(ultimo),
+      inicio: "2000-01-01",
+      fim: "2100-12-31",
       agora: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes())
     };
+  }
+  function textoAtualizado() {
+    if (!atualizadoEm) return "";
+    const d = new Date(atualizadoEm);
+    const p = (n) => String(n).padStart(2, "0");
+    return "Atualizado \xE0s " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function campoFocado() {
+    const a = document.activeElement;
+    return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  function guardarCampos() {
+    return {
+      equipeNome: $("equipe-nome") ? $("equipe-nome").value : "",
+      convEmail: $("conv-email") ? $("conv-email").value : "",
+      convEquipe: $("conv-equipe") ? $("conv-equipe").value : "",
+      busca: $("busca-carro") ? $("busca-carro").value : "",
+      sla: {}
+    };
+  }
+  function restaurarCampos(salvo) {
+    if (!salvo) return;
+    if ($("equipe-nome") && salvo.equipeNome) $("equipe-nome").value = salvo.equipeNome;
+    if ($("conv-email") && salvo.convEmail) $("conv-email").value = salvo.convEmail;
+    if ($("busca-carro") && salvo.busca) $("busca-carro").value = salvo.busca;
+    if ($("conv-equipe") && salvo.convEquipe) $("conv-equipe").value = salvo.convEquipe;
   }
   async function renovar(supabase) {
     try {
@@ -22153,6 +22266,7 @@ ${suffix}`;
       el.classList.toggle("primary", el.getAttribute("data-tela") === telaAtual);
     });
     texto("chip-modo", estado.demonstracao ? "Demonstra\xE7\xE3o local" : "Ao vivo");
+    texto("chip-atualizado", v.gerente && !estado.demonstracao ? textoAtualizado() : "");
     texto("chip-papel", v.gerente ? "Gestor" : v.dono ? "Dono" : v.prestador ? "Prestador" : "");
     if (v.gerente && dados) pintarGerente();
     if (v.prestador) pintarPrestador();
@@ -22177,6 +22291,27 @@ ${suffix}`;
     texto("n-dentro", geral.dentro);
     texto("n-perto", geral.perto);
     texto("n-media", geral.mediaGeral);
+    const andamento = limpar("lista-andamento");
+    if (andamento) {
+      const abertos = geral.emAndamento || [];
+      if (!abertos.length) andamento.appendChild(paragrafo("Nenhum carro em andamento agora."));
+      abertos.forEach((carro) => {
+        const bloco = document.createElement("article");
+        bloco.className = "ux-item";
+        const titulo = document.createElement("b");
+        titulo.textContent = (carro.os || "Sem OS") + " \xB7 " + (carro.veiculo || "Ve\xEDculo n\xE3o informado");
+        bloco.appendChild(titulo);
+        bloco.appendChild(paragrafo((carro.setor || "") + " \xB7 " + (carro.situacao || "") + " \xB7 " + (carro.prestadorNome || "Sem nome")));
+        bloco.addEventListener("click", () => {
+          osAberta = carro.os || "";
+          filtro.busca = carro.os || "";
+          if ($("busca-carro")) $("busca-carro").value = filtro.busca;
+          telaAtual = "setores";
+          desenhar();
+        });
+        andamento.appendChild(bloco);
+      });
+    }
     const setoresInicio = limpar("lista-setores-inicio");
     if (setoresInicio) {
       geral.porSetor.filter((item) => item.setor !== "Outros" || item.andamento || item.finalizados).forEach((item) => {
@@ -22199,7 +22334,7 @@ ${suffix}`;
       });
     }
     const gargalos = limpar("lista-gargalos");
-    gargalos.appendChild(paragrafo("O setor mais parado agora \xE9 " + (geral.gargaloDia || "sem setor") + "."));
+    gargalos.appendChild(paragrafo(geral.gargaloDia ? "O setor mais parado agora \xE9 " + geral.gargaloDia + "." : "Nenhum setor parado agora."));
     preencherFiltros();
     desenharChips();
     const setores = limpar("lista-setores");
@@ -22221,47 +22356,25 @@ ${suffix}`;
     });
     const carros = limpar("lista-carros");
     const vazioOs = filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? "Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor." : "Nenhum carro agora. Quando um prestador lan\xE7ar, ele aparece aqui.";
-    if (!painel.os.length) carros.appendChild(paragrafo(vazioOs));
-    painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
-    desenharTabelaOs(painel.os, vazioOs);
+    const osOrdenadas = (painel.os || []).slice().sort((a, b) => String(b.recencia || "").localeCompare(String(a.recencia || "")));
+    if (!osOrdenadas.length) carros.appendChild(paragrafo(vazioOs));
+    osOrdenadas.forEach((card) => carros.appendChild(cartaoOs(card)));
+    desenharTabelaOs(osOrdenadas, vazioOs);
     desenharEquipesInicio(geral);
     const pausas = limpar("lista-pausas");
-    painel.pausas.forEach((item) => {
-      if (!item.qtd && !item.fimExp) return;
-      const extra = item.fimExp ? " Fora do tempo \xFAtil." : "";
-      pausas.appendChild(paragrafo(item.motivo + ": " + item.qtd + " vezes, " + item.min + " min." + extra));
-    });
+    desenharTabelaPausas(pausas, painel.pausas);
     const fora = limpar("lista-fora");
-    if (!painel.fora.length) fora.appendChild(paragrafo("Nenhum carro fora do SLA neste recorte."));
-    painel.fora.forEach((carro) => {
-      fora.appendChild(paragrafo(carro.os + " " + carro.veiculo + " " + carro.setor + " " + carro.prestadorNome));
-    });
+    desenharTabelaFora(fora, painel.fora);
     const sla = limpar("lista-sla");
-    geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
-    const equipes = limpar("lista-equipes");
-    if (dados.listasIndisponiveis) equipes.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar as equipes agora. Atualize a p\xE1gina para tentar de novo."));
-    else if (!(dados.equipes || []).length) equipes.appendChild(paragrafo("Nenhuma equipe ainda. Crie a primeira no quadro acima."));
-    (dados.equipes || []).forEach((equipe) => {
-      const bloco = document.createElement("div");
-      bloco.className = "ux-linha";
-      const nome = document.createElement("b");
-      nome.textContent = equipe.nome || "Sem nome";
-      bloco.appendChild(nome);
-      bloco.appendChild(selo(equipe.status === "ativa" ? "Ativa" : "Arquivada"));
-      if (equipe.status === "ativa") {
-        const acao = botao("Arquivar", () => {
-          if (!window.confirm("Arquivar a equipe " + (equipe.nome || "") + "?")) return;
-          arquivarEquipe(equipe);
-        });
-        acao.classList.add("ux-arquivar");
-        bloco.appendChild(acao);
-      }
-      equipes.appendChild(bloco);
-    });
+    if (!(campoFocado() && sla && sla.contains(document.activeElement))) {
+      geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
+    }
+    desenharQuadrosEquipe(painel);
     const convites = limpar("lista-convites");
+    const painelConvites = painel.convites || [];
     if (dados.listasIndisponiveis) convites.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar os convites agora. Atualize a p\xE1gina para tentar de novo."));
-    else if (!(dados.convites || []).length) convites.appendChild(paragrafo("Nenhum convite ainda. Gere um c\xF3digo e envie ao prestador."));
-    (dados.convites || []).forEach((convite) => {
+    else if (!painelConvites.length) convites.appendChild(paragrafo("Nenhum convite pendente. Gere um c\xF3digo e envie ao prestador."));
+    painelConvites.forEach((convite) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-item";
       const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
@@ -22284,11 +22397,11 @@ ${suffix}`;
       convites.appendChild(bloco);
     });
     const vinculos = limpar("lista-vinculos");
-    (dados.vinculos || []).forEach((vinculo) => {
+    (painel.vinculos || []).forEach((vinculo) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-linha";
       const nome = document.createElement("b");
-      nome.textContent = (vinculo.nome || "Sem nome") + " \xB7 " + (vinculo.email || "");
+      nome.textContent = T.nomePrestador(vinculo) + " \xB7 " + (vinculo.email || "");
       bloco.appendChild(nome);
       bloco.appendChild(selo(vinculo.status || "sem status"));
       vinculos.appendChild(bloco);
@@ -22296,18 +22409,20 @@ ${suffix}`;
     const selectEquipe = $("conv-equipe");
     if (selectEquipe) {
       const atual = selectEquipe.value;
+      const ativas = (dados.equipes || []).filter((equipe) => equipe.status === "ativa");
       selectEquipe.replaceChildren();
       const vazio = document.createElement("option");
       vazio.value = "";
       vazio.textContent = "Sem equipe";
       selectEquipe.appendChild(vazio);
-      (dados.equipes || []).filter((equipe) => equipe.status === "ativa").forEach((equipe) => {
+      ativas.forEach((equipe) => {
         const opcao = document.createElement("option");
         opcao.value = equipe.id;
         opcao.textContent = equipe.nome;
         selectEquipe.appendChild(opcao);
       });
-      selectEquipe.value = atual;
+      if (atual && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
+      else if (ativas.length) selectEquipe.value = ativas[0].id;
     }
   }
   function preencherFiltros() {
@@ -22327,7 +22442,7 @@ ${suffix}`;
       (dados.vinculos || []).forEach((item) => {
         const opcao = document.createElement("option");
         opcao.value = item.email;
-        opcao.textContent = (item.nome || "Sem nome") + " " + item.email;
+        opcao.textContent = T.nomePrestador(item) + " " + item.email;
         prestador.appendChild(opcao);
       });
     }
@@ -22374,7 +22489,7 @@ ${suffix}`;
       }
     }].concat((dados.vinculos || []).map((item) => ({
       valor: item.email,
-      rotulo: item.nome || item.email,
+      rotulo: T.nomePrestador(item),
       ativo: filtro.prestador === item.email,
       aoClicar: () => {
         filtro.prestador = item.email;
@@ -22444,17 +22559,22 @@ ${suffix}`;
     }));
   }
   function blocoSla(item) {
-    const bloco = document.createElement("div");
-    bloco.className = "ux-item";
+    const bloco = document.createElement("article");
+    bloco.className = "ux-sla-card";
     const partes = GestoesLogica().partesPrazo(item.prazoHoras);
-    const rotulo = document.createElement("b");
+    const rotulo = document.createElement("h3");
     rotulo.textContent = item.setor;
     bloco.appendChild(rotulo);
-    const media = document.createElement("p");
-    media.className = "hint";
     const origem = item.manual ? "ajuste manual" : item.usouMedia ? "m\xE9dia dos \xFAltimos carros" : "padr\xE3o de 8 horas";
-    media.textContent = "Prazo em uso: " + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + " (" + origem + ")." + (item.mediaRealMin != null ? " M\xE9dia: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + " com " + (item.amostra || 0) + " carro(s)." : "");
-    bloco.appendChild(media);
+    bloco.appendChild(paragrafo("Prazo em uso: " + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + " (" + origem + ")." + (item.mediaRealMin != null ? " M\xE9dia: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + " com " + (item.amostra || 0) + " carro(s)." : "")));
+    const nums = document.createElement("div");
+    nums.className = "ux-sla-nums";
+    [["Dentro", item.dentro], ["Perto", item.perto], ["Fora", item.atrasado]].forEach((par) => {
+      const seloNum = document.createElement("span");
+      seloNum.textContent = par[0] + " " + par[1];
+      nums.appendChild(seloNum);
+    });
+    bloco.appendChild(nums);
     const campos = document.createElement("div");
     campos.className = "ux-par";
     const horas = document.createElement("input");
@@ -22477,21 +22597,181 @@ ${suffix}`;
     campos.appendChild(lh);
     campos.appendChild(lm);
     bloco.appendChild(campos);
-    bloco.appendChild(paragrafo("Dentro " + item.dentro + ", perto " + item.perto + ", fora " + item.atrasado));
+    const acoes = document.createElement("div");
+    acoes.className = "ux-acoes";
     if (item.mediaRealMin != null) {
-      bloco.appendChild(botao("Usar a m\xE9dia", () => {
+      acoes.appendChild(botao("Usar a m\xE9dia", () => {
         const mediaPartes = GestoesLogica().partesPrazo(item.mediaRealMin / 60);
         horas.value = String(mediaPartes.horas);
         minutos.value = String(mediaPartes.minutos);
       }));
     }
-    bloco.appendChild(botao("Salvar " + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
+    acoes.appendChild(botao("Salvar " + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
+    bloco.appendChild(acoes);
+    return bloco;
+  }
+  function tabelaSimples(colunas, linhas, aoClicar) {
+    const wrap = document.createElement("div");
+    wrap.className = "ux-tabela-wrap";
+    const tabela = document.createElement("table");
+    tabela.className = "ux-tabela";
+    const cab = document.createElement("thead");
+    const trh = document.createElement("tr");
+    colunas.forEach((nome) => {
+      const th = document.createElement("th");
+      th.textContent = nome;
+      trh.appendChild(th);
+    });
+    cab.appendChild(trh);
+    tabela.appendChild(cab);
+    const corpo = document.createElement("tbody");
+    linhas.forEach((item) => {
+      const tr = document.createElement("tr");
+      item.valores.forEach((valor) => {
+        const td = document.createElement("td");
+        td.textContent = valor == null ? "" : String(valor);
+        tr.appendChild(td);
+      });
+      if (aoClicar) tr.addEventListener("click", () => aoClicar(item));
+      corpo.appendChild(tr);
+    });
+    tabela.appendChild(corpo);
+    wrap.appendChild(tabela);
+    return wrap;
+  }
+  function desenharTabelaPausas(caixa, pausas) {
+    if (!caixa) return;
+    const linhas = (pausas || []).filter((item) => item.qtd || item.fimExp).map((item) => ({
+      valores: [item.motivo, item.qtd || 0, item.min || 0, (item.porcentagem || 0) + "%", item.fimExp ? "Fora do tempo \xFAtil" : "Entra no tempo \xFAtil"]
+    }));
+    if (!linhas.length) {
+      caixa.appendChild(paragrafo("Nenhuma pausa neste recorte."));
+      return;
+    }
+    caixa.appendChild(tabelaSimples(["Motivo", "Vezes", "Minutos", "% do tempo", "Tempo \xFAtil"], linhas));
+  }
+  function desenharTabelaFora(caixa, lista) {
+    if (!caixa) return;
+    if (!(lista || []).length) {
+      caixa.appendChild(paragrafo("Nenhum carro fora do SLA neste recorte."));
+      return;
+    }
+    caixa.appendChild(tabelaSimples(
+      ["OS", "Ve\xEDculo", "Setor", "Prestador", "Real vs esperado", "Atraso"],
+      lista.map((carro) => ({
+        os: carro.os,
+        valores: [
+          carro.os || "Sem OS",
+          carro.veiculo || "",
+          carro.setor || "",
+          carro.prestadorNome || "Sem nome",
+          carro.tempo || "",
+          carro.atrasoMin ? GestoesLogica().fmtDuracao(carro.atrasoMin) : ""
+        ]
+      })),
+      (item) => {
+        osAberta = item.os || "";
+        filtro.busca = item.os || "";
+        if ($("busca-carro")) $("busca-carro").value = filtro.busca;
+        telaAtual = "setores";
+        desenhar();
+      }
+    ));
+  }
+  function desenharQuadrosEquipe(painel) {
+    const equipes = limpar("lista-equipes");
+    if (!equipes) return;
+    if (dados.listasIndisponiveis) {
+      equipes.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar as equipes agora. Atualize a p\xE1gina para tentar de novo."));
+      return;
+    }
+    const ativas = (dados.equipes || []).filter((equipe) => equipe.status === "ativa");
+    const arquivadas = (dados.equipes || []).filter((equipe) => equipe.status !== "ativa");
+    if (!ativas.length) equipes.appendChild(paragrafo("Nenhuma equipe ainda. Crie a primeira no quadro acima."));
+    const vinculos = painel.vinculos || dados.vinculos || [];
+    ativas.concat([{ id: "", nome: "Sem equipe", status: "ativa" }]).forEach((equipe) => {
+      const quadro = document.createElement("article");
+      quadro.className = "ux-quadro";
+      quadro.dataset.equipe = equipe.id || "";
+      quadro.addEventListener("dragover", (ev) => {
+        ev.preventDefault();
+        quadro.classList.add("alvo");
+      });
+      quadro.addEventListener("dragleave", () => quadro.classList.remove("alvo"));
+      quadro.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        quadro.classList.remove("alvo");
+        const vinculoId = ev.dataTransfer.getData("text/plain");
+        if (vinculoId) moverPrestador(vinculoId, equipe.id || null);
+      });
+      const topo = document.createElement("div");
+      topo.className = "ux-linha";
+      const nome = document.createElement("b");
+      nome.textContent = equipe.nome || "Sem nome";
+      topo.appendChild(nome);
+      if (equipe.id) topo.appendChild(selo("Ativa"));
+      quadro.appendChild(topo);
+      if (equipe.id) {
+        const acoes = document.createElement("div");
+        acoes.className = "ux-acoes";
+        acoes.appendChild(botao("Editar nome", () => editarNomeEquipe(equipe)));
+        acoes.appendChild(botao("Arquivar", () => {
+          if (!window.confirm("Arquivar a equipe " + (equipe.nome || "") + "? Os carros e o hist\xF3rico ficam guardados.")) return;
+          arquivarEquipe(equipe);
+        }));
+        acoes.appendChild(botao("+ Adicionar prestador", () => {
+          if ($("conv-equipe")) $("conv-equipe").value = equipe.id;
+          if ($("conv-email")) $("conv-email").focus();
+          telaAtual = "equipes";
+        }));
+        quadro.appendChild(acoes);
+      }
+      const pessoas = vinculos.filter((item) => (item.equipe_id || item.equipeId || "") === (equipe.id || "") && item.status !== "revogado");
+      if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? "Nenhum prestador nesta equipe." : "Prestadores ainda sem equipe."));
+      pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas)));
+      equipes.appendChild(quadro);
+    });
+    arquivadas.forEach((equipe) => {
+      const bloco = document.createElement("div");
+      bloco.className = "ux-item";
+      bloco.appendChild(paragrafo((equipe.nome || "Sem nome") + " \xB7 Arquivada. O hist\xF3rico continua guardado."));
+      equipes.appendChild(bloco);
+    });
+  }
+  function cartaoPrestador(pessoa, equipes) {
+    const bloco = document.createElement("div");
+    bloco.className = "ux-pessoa";
+    bloco.draggable = true;
+    bloco.addEventListener("dragstart", (ev) => {
+      ev.dataTransfer.setData("text/plain", pessoa.vinculo || pessoa.id || "");
+    });
+    const nome = document.createElement("b");
+    nome.textContent = T.nomePrestador(pessoa);
+    bloco.appendChild(nome);
+    bloco.appendChild(paragrafo(pessoa.email || ""));
+    bloco.appendChild(selo(pessoa.status || "sem status"));
+    const mover = document.createElement("label");
+    mover.textContent = "Mover para equipe";
+    const select = document.createElement("select");
+    const vazio = document.createElement("option");
+    vazio.value = "";
+    vazio.textContent = "Sem equipe";
+    select.appendChild(vazio);
+    (equipes || []).forEach((equipe) => {
+      const opcao = document.createElement("option");
+      opcao.value = equipe.id;
+      opcao.textContent = equipe.nome;
+      select.appendChild(opcao);
+    });
+    select.value = pessoa.equipe_id || pessoa.equipeId || "";
+    select.addEventListener("change", () => moverPrestador(pessoa.vinculo || pessoa.id, select.value || null));
+    mover.appendChild(select);
+    bloco.appendChild(mover);
     return bloco;
   }
   function GestoesLogica() {
     return globalThis.FolhaGestaoProducao;
   }
-  var ordemOs = { chave: "os", dir: 1 };
   function linhaOs(card) {
     const etapas = card.etapas || [];
     const atual = etapas.find((etapa) => !etapa.dataTermino) || etapas[etapas.length - 1] || {};
@@ -22505,7 +22785,8 @@ ${suffix}`;
       tempo: atual.tempo || "",
       sla: card.slaTexto || "",
       pausas,
-      slaNum: card.slaRealMin == null ? -1 : card.slaRealMin
+      slaNum: card.slaRealMin == null ? -1 : card.slaRealMin,
+      recente: card.recencia || ""
     };
   }
   function desenharTabelaOs(lista, vazioTexto) {
@@ -22517,8 +22798,8 @@ ${suffix}`;
     }
     const linhas = lista.map(linhaOs).sort((a, b) => {
       const chave = ordemOs.chave;
-      const va = chave === "pausas" || chave === "sla" ? chave === "sla" ? a.slaNum : a.pausas : String(a[chave] || "");
-      const vb = chave === "pausas" || chave === "sla" ? chave === "sla" ? b.slaNum : b.pausas : String(b[chave] || "");
+      const va = chave === "pausas" || chave === "sla" || chave === "recente" ? chave === "sla" ? a.slaNum : chave === "pausas" ? a.pausas : a.recente : String(a[chave] || "");
+      const vb = chave === "pausas" || chave === "sla" || chave === "recente" ? chave === "sla" ? b.slaNum : chave === "pausas" ? b.pausas : b.recente : String(b[chave] || "");
       if (va < vb) return -1 * ordemOs.dir;
       if (va > vb) return 1 * ordemOs.dir;
       return 0;
@@ -22553,6 +22834,12 @@ ${suffix}`;
         td.textContent = valor;
         tr.appendChild(td);
       });
+      tr.addEventListener("click", () => {
+        osAberta = item.os;
+        filtro.busca = item.os;
+        if ($("busca-carro")) $("busca-carro").value = item.os;
+        desenhar();
+      });
       const tdP = document.createElement("td");
       tdP.className = "num";
       tdP.textContent = String(item.pausas);
@@ -22575,6 +22862,7 @@ ${suffix}`;
     bloco.appendChild(veiculo);
     bloco.appendChild(paragrafo("SLA da OS: " + (card.slaTexto || "sem c\xE1lculo")));
     (card.etapas || []).forEach((etapa) => bloco.appendChild(linhaEtapa(etapa)));
+    if (osAberta && osAberta === card.os) bloco.classList.add("alerta");
     return bloco;
   }
   function linhaEtapa(etapa) {
@@ -22584,8 +22872,14 @@ ${suffix}`;
     titulo.textContent = (etapa.setor || "Setor") + " \xB7 " + (etapa.prestadorNome || "Sem prestador");
     linha.appendChild(titulo);
     linha.appendChild(selo(etapa.situacao));
-    linha.appendChild(paragrafo("In\xEDcio " + etapa.horaInicioTexto + " \xB7 pausa " + etapa.horaPausaTexto + " \xB7 t\xE9rmino " + etapa.horaTerminoTexto));
-    linha.appendChild(paragrafo("Tempo \xFAtil " + etapa.tempo));
+    const horarios = [];
+    if (etapa.dataInicio) horarios.push("In\xEDcio " + etapa.dataInicio + (etapa.horaInicioTexto ? " " + etapa.horaInicioTexto : ""));
+    if (etapa.horaPausaTexto) horarios.push("pausa " + etapa.horaPausaTexto);
+    if (etapa.dataTermino) horarios.push("t\xE9rmino " + etapa.dataTermino + (etapa.horaTerminoTexto ? " " + etapa.horaTerminoTexto : ""));
+    else horarios.push("em aberto");
+    if (!etapa.horaInicio && !etapa.horaTermino) horarios.push("Hor\xE1rio n\xE3o informado");
+    linha.appendChild(paragrafo(horarios.join(" \xB7 ")));
+    if (etapa.tempo && etapa.tempo !== "Hor\xE1rio n\xE3o informado") linha.appendChild(paragrafo("Tempo \xFAtil " + etapa.tempo));
     if (String(etapa.tempo || "").indexOf(" de ") >= 0) {
       const barra = document.createElement("div");
       barra.className = "ux-bar" + (etapa.atrasado ? " atrasado" : "");
@@ -22627,6 +22921,7 @@ ${suffix}`;
     $("btn-aceitar-gestor").classList.toggle("hidden", !(c && c.situacao === "convite"));
     $("btn-verificar-gestor").classList.toggle("hidden", !(c && (c.situacao === "aguardando" || c.situacao === "erro")));
     $("dica-prestador").classList.toggle("hidden", !!c);
+    if ($("passos-gestor")) $("passos-gestor").classList.toggle("hidden", !c);
     if (!c) return;
     const empresa = c.empresa_nome || "sua empresa";
     if (c.situacao === "convite") {
@@ -22675,9 +22970,14 @@ ${suffix}`;
   });
   $("btn-verificar-gestor").addEventListener("click", verificarGestor);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) verificarGestor();
+    if (document.hidden) return;
+    verificarGestor();
+    atualizarAoVivo();
   });
-  window.addEventListener("focus", verificarGestor);
+  window.addEventListener("focus", () => {
+    verificarGestor();
+    atualizarAoVivo();
+  });
   function entrarDemonstracao() {
     dados = T.exemploLocal();
     filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
@@ -22705,6 +23005,57 @@ ${suffix}`;
     const r = await criarChamada(supabase)("gestao_sla_definir", { p_empresa: estado.empresaId, p_setor: setor, p_horas: prazo });
     if (!r.ok) return tratar(r.tipo);
     slaManual[setor] = true;
+    await carregarGerente();
+  }
+  async function editarNomeEquipe(equipe) {
+    const nome = window.prompt("Novo nome da equipe", equipe.nome || "");
+    if (nome == null) return;
+    const limpo = String(nome).trim().replace(/\s+/g, " ");
+    if (!limpo) {
+      texto("st-equipe", "Digite o nome da equipe.");
+      return;
+    }
+    const repetida = (dados.equipes || []).find((item) => item.id !== equipe.id && chaveEquipe(item.nome) === chaveEquipe(limpo));
+    if (repetida) {
+      texto("st-equipe", "J\xE1 existe uma equipe chamada " + repetida.nome + ". Use outro nome.");
+      return;
+    }
+    if (estado.demonstracao) {
+      equipe.nome = limpo;
+      desenhar();
+      return;
+    }
+    const r = await criarChamada(supabaseAtual)("gestao_renomear_equipe", { p_equipe: equipe.id, p_nome: limpo });
+    if (!r.ok) {
+      if (r.tipo === "sql_ausente") {
+        texto("st-equipe", "O banco ainda n\xE3o aceita renomear equipe. O nome atual continua igual.");
+        return;
+      }
+      return tratar(r.tipo);
+    }
+    equipe.nome = limpo;
+    desenhar();
+    await carregarGerente();
+  }
+  async function moverPrestador(vinculoId, equipeId) {
+    if (!vinculoId) return;
+    const vinculo = (dados.vinculos || []).find((item) => (item.vinculo || item.id) === vinculoId);
+    if (!vinculo) return;
+    if (estado.demonstracao) {
+      vinculo.equipe_id = equipeId;
+      desenhar();
+      return;
+    }
+    const r = await criarChamada(supabaseAtual)("gestao_mover_prestador", { p_vinculo: vinculoId, p_equipe: equipeId });
+    if (!r.ok) {
+      if (r.tipo === "sql_ausente") {
+        texto("st-equipe", "O banco ainda n\xE3o aceita mover prestador. A equipe atual continua igual.");
+        return;
+      }
+      return tratar(r.tipo);
+    }
+    vinculo.equipe_id = equipeId;
+    desenhar();
     await carregarGerente();
   }
   async function arquivarEquipe(equipe) {
@@ -22759,7 +23110,27 @@ ${suffix}`;
       convites: listas.ok && listas.data ? listas.data.convites || [] : [],
       listasIndisponiveis: !listas.ok
     };
+    atualizadoEm = Date.now();
+    const salvo = guardarCampos();
     desenhar();
+    restaurarCampos(salvo);
+  }
+  async function atualizarAoVivo() {
+    if (atualizando || estado.demonstracao || !estado.sessao) return;
+    if (!(estado.papel === "gerente" || estado.papel === "gestor" || estado.papel === "equipe" || estado.papel === "lider")) return;
+    if (campoFocado()) return;
+    atualizando = true;
+    try {
+      await carregarGerente();
+    } finally {
+      atualizando = false;
+    }
+  }
+  function agendarAtualizacao() {
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => {
+      if (!document.hidden) atualizarAoVivo();
+    }, 3e4);
   }
   async function carregarPrestador(posicao) {
     const supabase = supabaseAtual;
@@ -22804,6 +23175,7 @@ ${suffix}`;
       conviteGestor = null;
       pararEsperaGestor();
       await carregarGerente();
+      agendarAtualizacao();
       return;
     }
     const eu = await chamar("painel_eu");
@@ -23106,6 +23478,9 @@ ${suffix}`;
           await carregarGerente();
           return;
         }
+        const novaId = r.data && (r.data.equipe || r.data.id);
+        dados.equipes = (dados.equipes || []).concat([{ id: novaId || "nova-" + Date.now(), nome, status: "ativa" }]);
+        desenhar();
         await carregarGerente();
       }
       $("equipe-nome").value = "";
@@ -23130,7 +23505,7 @@ ${suffix}`;
     try {
       let codigo = "exemplo11";
       if (estado.demonstracao) {
-        dados.convites.push({ id: "local-c", codigo, email, status: "rascunho" });
+        dados.convites.push({ id: "local-c", codigo, email, equipe_id: equipe, status: "rascunho" });
         desenhar();
       } else {
         const r = await criarChamada(supabaseAtual)("gestao_criar_convite", { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
@@ -23141,6 +23516,8 @@ ${suffix}`;
           return;
         }
         codigo = r.data && r.data.codigo;
+        dados.convites = (dados.convites || []).concat([{ id: "novo-" + Date.now(), codigo, email, equipe_id: equipe, status: "rascunho" }]);
+        desenhar();
         await carregarGerente();
       }
       $("conv-email").value = "";

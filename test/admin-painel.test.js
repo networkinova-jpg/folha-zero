@@ -83,9 +83,9 @@ test('a página do painel fica fora do app publicado', () => {
   assert.equal(html.includes('id="gestor-empresa"'), false);
   assert.equal(html.includes('Entraram ou fizeram backup em 30 dias'), true);
   assert.equal(html.includes('Alertas'), true);
-  assert.equal(html.includes('Os detalhes ficam nos menus'), true);
+  assert.equal(html.includes('Toque em Usuários ativos para ver e-mail, papel, empresa e último acesso'), true);
   assert.equal(html.includes('Pessoas cadastradas'), true);
-  assert.equal(html.includes('<small style="display:block">Entraram ou fizeram backup em 30 dias</small>'), true);
+  assert.equal(html.includes('Entraram ou fizeram backup em 30 dias. Toque para ver a lista.'), true);
   assert.equal(html.includes('<small style="display:block">Nos próximos 7 dias</small>'), true);
   assert.equal(html.includes(logica.FRASE_EXPIRADA), true);
   assert.equal(html.includes(logica.FRASE_TEMPORARIO), true);
@@ -113,7 +113,7 @@ test('a página do painel fica fora do app publicado', () => {
   const { JSDOM } = require('jsdom');
   const cartoes = new JSDOM(html);
   const dicas = [...cartoes.window.document.querySelectorAll('.num small')].map((el) => el.textContent);
-  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias']);
+  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias. Toque para ver a lista.']);
   assert.equal(cartoes.window.getComputedStyle(cartoes.window.document.querySelector('.num small')).display, 'block');
   const dom = new JSDOM('<div id="lista"></div>');
   const nome = dom.window.document.createElement('b');

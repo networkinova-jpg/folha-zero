@@ -48,6 +48,16 @@
     return 'A empresa ' + nome + ' passa a ver OS, veículo, setor, situação, datas, horas e pausas. Valor, ajudante, desconto, quinzena e observação pessoal ficam só no celular.';
   }
 
+  function nomePrestador(carro) {
+    const item = carro || {};
+    return logica().nomeVisivel(item.prestadorNome || item.prestador_nome || item.nome, item.prestadorEmail || item.prestador_email || item.email);
+  }
+
+  function recenciaCarro(carro) {
+    const item = carro || {};
+    return String(item.atualizadoEm || item.atualizado_em || item.dataTermino || item.data_termino || item.dataInicio || item.data_inicio || '');
+  }
+
   function filtrarCarros(carros, filtro) {
     const escolha = filtro || {};
     return (carros || []).filter((carro) => {
@@ -67,6 +77,7 @@
 
   function normalizarCarro(carro) {
     const ficha = logica().fichaPermitida(carro || {});
+    const email = (carro && (carro.prestadorEmail || carro.prestador_email)) || '';
     return {
       os: ficha.os,
       veiculo: ficha.veiculo,
@@ -79,10 +90,17 @@
       pausas: ficha.pausas,
       equipeId: (carro && (carro.equipeId || carro.equipe_id)) || '',
       equipeNome: (carro && (carro.equipeNome || carro.equipe_nome)) || '',
-      prestadorEmail: (carro && (carro.prestadorEmail || carro.prestador_email)) || '',
-      prestadorNome: (carro && (carro.prestadorNome || carro.prestador_nome)) || 'Sem nome',
+      prestadorEmail: email,
+      prestadorNome: nomePrestador(carro),
+      atualizadoEm: (carro && (carro.atualizadoEm || carro.atualizado_em)) || '',
+      origemId: (carro && (carro.origemId || carro.origem_id)) || '',
       status: (carro && carro.status) || 'ativo'
     };
+  }
+
+  function carroParaIndicador(carro) {
+    const n = normalizarCarro(carro);
+    return Object.assign({}, carro, n);
   }
 
   function carrosFora(carros, sla, agora) {
@@ -98,15 +116,16 @@
 
   function montarPainel(dados, filtro) {
     const base = dados || {};
+    const carros = (base.carros || []).map(carroParaIndicador);
     const geral = logica().indicadores({
-      carros: base.carros,
+      carros: carros,
       inicio: base.inicio,
       fim: base.fim,
       agora: base.agora,
       sla: base.sla,
       equipeId: (filtro && filtro.equipe) || ''
     });
-    const escolhidos = filtrarCarros(base.carros, filtro);
+    const escolhidos = filtrarCarros(carros, filtro);
     const ind = logica().indicadores({
       carros: escolhidos,
       inicio: base.inicio,
@@ -114,7 +133,7 @@
       agora: base.agora,
       sla: base.sla
     });
-    const detalhes = (base.carros || []).map((carro) => detalheCarro(carro, geral.sla, base.agora));
+    const detalhes = carros.map((carro) => detalheCarro(carro, geral.sla, base.agora));
     const osVistos = {};
     escolhidos.forEach((carro) => { osVistos[carro.os || 'Sem OS'] = true; });
     const ordem = logica().SETORES.concat([logica().OUTROS]);
@@ -140,19 +159,29 @@
       card.slaRealMin = comHora ? real : null;
       card.slaEsperadoMin = esperado;
       card.slaTexto = !comHora
-        ? 'Sem hora para somar o SLA da OS'
+        ? 'Horário não informado'
         : (esperado ? logica().fmtDuracao(real) + ' de ' + logica().fmtDuracao(esperado) : logica().fmtDuracao(real) + '. Esta OS não tem setor com SLA.');
+      card.recencia = card.etapas.reduce((melhor, etapa) => {
+        const atual = recenciaCarro(etapa);
+        return atual > melhor ? atual : melhor;
+      }, '');
       return card;
-    });
+    }).sort((a, b) => String(b.recencia).localeCompare(String(a.recencia)) || String(b.os).localeCompare(String(a.os)));
     const hoje = String(base.agora || '').slice(0, 10);
-    const finalizadosHoje = (base.carros || []).filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
+    const finalizadosHoje = carros.filter((carro) => (carro.dataTermino || carro.data_termino) === hoje).length;
     const pessoasPorSetor = {};
     logica().SETORES.forEach((nome) => { pessoasPorSetor[nome] = []; });
     detalhes.forEach((carro) => {
-      if (carro.dataTermino || !pessoasPorSetor[carro.grupo]) return;
+      if (carro.dataTermino || carro.situacao === 'Finalizado' || !pessoasPorSetor[carro.grupo]) return;
       const nome = carro.prestadorNome || 'Sem nome';
       if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
     });
+    const emAndamento = detalhes.filter((carro) => !carro.dataTermino && carro.situacao !== 'Finalizado')
+      .sort((a, b) => String(recenciaCarro(b)).localeCompare(String(recenciaCarro(a))));
+    const pausasResumo = resumoPausas(ind.pausas);
+    const foraOrdenado = detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || 'Sem OS'])
+      .map((carro) => Object.assign({}, carro, { atrasoMin: atrasoMinutos(carro, geral.sla, base.agora) }))
+      .sort((a, b) => (b.atrasoMin || 0) - (a.atrasoMin || 0));
     return {
       ativos: ind.inicio.andamento,
       pausados: ind.inicio.pausasAbertas,
@@ -160,18 +189,19 @@
       finalizadosHoje: finalizadosHoje,
       foraSla: ind.inicio.foraSla,
       gargaloDia: ind.inicio.setorMaisParado,
+      emAndamento: emAndamento,
       pessoasPorSetor: pessoasPorSetor,
       dentro: geral.inicio.dentro,
       perto: geral.inicio.perto,
       mediaGeral: logica().fmtDuracao(geral.inicio.mediaGeralMin),
       gargalos: [ind.gargalos.etapaAnterior, ind.gargalos.maiorTempoUtil, ind.gargalos.maisPausa],
       porSetor: ind.porSetor,
-      pausas: ind.pausas,
+      pausas: pausasResumo,
       sla: geral.sla,
-      fora: detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || 'Sem OS']),
+      fora: foraOrdenado,
       equipes: base.equipes || [],
-      vinculos: base.vinculos || [],
-      convites: base.convites || [],
+      vinculos: vinculosUnicos(base.vinculos || []),
+      convites: convitesVisiveis(base.convites || [], base.vinculos || []),
       carros: detalhes.filter((carro) => osVistos[carro.os || 'Sem OS']),
       os: os,
       equipesResumo: resumoEquipes(detalhes, base.equipes || [], base.vinculos || [])
@@ -184,12 +214,12 @@
       const pessoas = {};
       etapas.forEach((carro) => {
         const email = carro.prestadorEmail || '';
-        if (!pessoas[email]) pessoas[email] = { email: email, nome: carro.prestadorNome || 'Sem nome', etapas: [] };
+        if (!pessoas[email]) pessoas[email] = { email: email, nome: nomePrestador(carro), etapas: [] };
         pessoas[email].etapas.push(carro);
       });
       (vinculos || []).filter((item) => (item.equipe_id || item.equipeId) === equipe.id).forEach((item) => {
         const email = item.email || '';
-        if (!pessoas[email]) pessoas[email] = { email: email, nome: item.nome || 'Sem nome', etapas: [] };
+        if (!pessoas[email]) pessoas[email] = { email: email, nome: logica().nomeVisivel(item.nome, email), etapas: [] };
       });
       return {
         id: equipe.id,
@@ -217,7 +247,7 @@
     const pct = util.horas && limite ? Math.min(100, Math.round((util.minutos / limite) * 100)) : 0;
     const atrasado = !!(util.horas && limite != null && (usouMedia ? util.minutos > limite : util.minutos >= limite));
     const tempo = !util.horas
-      ? 'Sem hora para calcular o SLA'
+      ? 'Horário não informado'
       : (limite != null ? logica().fmtDuracao(util.minutos) + ' de ' + logica().fmtDuracao(limite) : logica().fmtDuracao(util.minutos) + '. Este grupo não tem SLA.');
     const pausaAberta = (n.pausas || []).filter((pausa) => !pausa.fim);
     return Object.assign({}, n, {
@@ -226,12 +256,59 @@
       atrasado: atrasado,
       perto: !!(util.horas && limite != null && !atrasado && util.minutos >= limite * 0.8 && !(usouMedia && util.minutos >= limite)),
       tempo: tempo,
-      horaInicioTexto: n.horaInicio || 'sem hora',
-      horaPausaTexto: pausaAberta.length ? (pausaAberta[0].inicio || '').slice(11, 16) || 'aberta' : 'sem pausa aberta',
-      horaTerminoTexto: n.horaTermino || (n.dataTermino ? 'sem hora' : 'em aberto'),
+      horaInicioTexto: n.horaInicio || '',
+      horaPausaTexto: pausaAberta.length ? (pausaAberta[0].inicio || '').slice(11, 16) || 'aberta' : '',
+      horaTerminoTexto: n.horaTermino || (n.dataTermino ? '' : 'em aberto'),
       pausasOperacao: (n.pausas || []).filter((pausa) => !logica().tipoFora(pausa)),
       expediente: (n.pausas || []).filter((pausa) => logica().tipoFora(pausa) === logica().FIM),
       almoco: (n.pausas || []).filter((pausa) => logica().tipoFora(pausa) === logica().ALMOCO)
+    });
+  }
+
+  function atrasoMinutos(carro, sla, agora) {
+    const grupo = logica().agruparSetor(carro.setor);
+    const prazoItem = (sla || []).find((item) => item.setor === grupo);
+    const referencia = prazoItem && prazoItem.referenciaHoras != null ? Number(prazoItem.referenciaHoras) : logica().SLA_PADRAO;
+    const util = logica().tempoUtil(carro, agora);
+    if (!util.horas) return 0;
+    return Math.max(0, util.minutos - Math.round(referencia * 60));
+  }
+
+  function resumoPausas(pausas) {
+    const lista = pausas || [];
+    const total = lista.reduce((soma, item) => soma + (item.min || 0), 0);
+    return lista.map((item) => Object.assign({}, item, {
+      porcentagem: total ? Math.round((item.min || 0) * 1000 / total) / 10 : 0
+    }));
+  }
+
+  function vinculosUnicos(vinculos) {
+    const vistos = {};
+    const saida = [];
+    (vinculos || []).forEach((item) => {
+      const email = String(item.email || '').toLowerCase();
+      const chave = email || String(item.vinculo || item.id || '');
+      if (!chave || vistos[chave]) {
+        if (chave && vistos[chave] && item.status === 'ativo') {
+          const atual = saida[vistos[chave] - 1];
+          saida[vistos[chave] - 1] = Object.assign({}, atual, item, { nome: logica().nomeVisivel(item.nome || atual.nome, email) });
+        }
+        return;
+      }
+      vistos[chave] = saida.length + 1;
+      saida.push(Object.assign({}, item, { nome: logica().nomeVisivel(item.nome, email) }));
+    });
+    return saida;
+  }
+
+  function convitesVisiveis(convites, vinculos) {
+    const ativos = {};
+    (vinculos || []).forEach((item) => {
+      if (item.status === 'ativo' || item.status === 'pendente_consentimento') ativos[String(item.email || '').toLowerCase()] = true;
+    });
+    return (convites || []).filter((item) => {
+      if (item.status === 'aceito' && ativos[String(item.email || '').toLowerCase()]) return false;
+      return true;
     });
   }
 
@@ -301,7 +378,8 @@
 
   const api = {
     ROTULO_EXEMPLO, FRASE_SQL, FRASE_EXPIRADA, FRASE_REVOGAR, TELAS_GERENTE, VISTO, SO_CELULAR,
-    classificarFalha, vista, textoConsentimento, filtrarCarros, normalizarCarro, montarPainel, exemploLocal
+    classificarFalha, vista, textoConsentimento, filtrarCarros, normalizarCarro, montarPainel, exemploLocal,
+    nomePrestador, recenciaCarro
   };
   root.FolhaGestaoTela = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
