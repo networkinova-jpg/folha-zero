@@ -370,6 +370,7 @@
           if (motivo === "email_invalido") return "Digite o e-mail do convite.";
           if (motivo === "codigo_invalido") return "Digite o c\xF3digo de acesso de 6 n\xFAmeros.";
           if (motivo === "bloqueado") return "Muitas tentativas. Espere um pouco e pe\xE7a um c\xF3digo novo.";
+          if (motivo === "use_google") return "Esta conta j\xE1 existe. Entre com Google e aceite o convite.";
           if (motivo === "rede") return "N\xE3o foi poss\xEDvel conferir o c\xF3digo agora.";
           if (motivo === "funcao_ausente") return "A entrada por c\xF3digo ainda n\xE3o foi ligada neste projeto.";
           return "E-mail ou c\xF3digo inv\xE1lido. Pe\xE7a um c\xF3digo novo ao gestor ou ao Dono.";
@@ -404,7 +405,7 @@
             }
             if (resposta.status === 404) return { ok: false, motivo: "funcao_ausente", mensagem: mensagem("funcao_ausente") };
             if (!resposta.ok || !dados2 || !dados2.hashed_token) {
-              const motivo = dados2 && dados2.motivo === "bloqueado" ? "bloqueado" : "invalido";
+              const motivo = dados2 && dados2.motivo === "bloqueado" ? "bloqueado" : dados2 && dados2.motivo === "use_google" ? "use_google" : "invalido";
               return { ok: false, motivo, mensagem: mensagem(motivo) };
             }
             return { ok: true, hashed_token: dados2.hashed_token };
@@ -1038,9 +1039,27 @@
             return util.horas && util.minutos >= prazo * 60;
           });
         }
+        function carroAberto(carro) {
+          const item = carro || {};
+          const termino = item.dataTermino || item.data_termino || "";
+          return !termino && item.situacao !== "Finalizado";
+        }
+        function noRecorte(carro, periodo, agora) {
+          if (!periodo || periodo === "tudo") return true;
+          if (carroAberto(carro)) return true;
+          const ref = String(carro.dataTermino || carro.data_termino || carro.dataInicio || carro.data_inicio || "");
+          const fim = String(agora || "").slice(0, 10);
+          if (!ref || !fim) return true;
+          if (periodo === "mes") return ref.slice(0, 7) === fim.slice(0, 7);
+          const limite = /* @__PURE__ */ new Date(fim + "T00:00:00Z");
+          limite.setUTCDate(limite.getUTCDate() - 90);
+          const inicio = limite.toISOString().slice(0, 10);
+          return ref >= inicio && ref <= fim;
+        }
         function montarPainel(dados2, filtro2) {
           const base = dados2 || {};
-          const carros = (base.carros || []).map(carroParaIndicador);
+          const todos = (base.carros || []).map(carroParaIndicador);
+          const carros = todos.filter((carro) => noRecorte(carro, base.periodo, base.agora));
           const geral = logica().indicadores({
             carros,
             inicio: base.inicio,
@@ -1105,11 +1124,11 @@
             const nome = carro.prestadorNome || "Sem nome";
             if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
           });
-          const emAndamento = detalhes.filter((carro) => !carro.dataTermino && carro.situacao !== "Finalizado").sort((a, b) => String(recenciaCarro(b)).localeCompare(String(recenciaCarro(a))));
+          const emAndamento = todos.map((carro) => detalheCarro(carro, geral.sla, base.agora)).filter((carro) => carroAberto(carro)).sort((a, b) => String(recenciaCarro(b)).localeCompare(String(recenciaCarro(a))));
           const pausasResumo = resumoPausas(ind.pausas);
           const foraOrdenado = detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || "Sem OS"]).map((carro) => Object.assign({}, carro, { atrasoMin: atrasoMinutos(carro, geral.sla, base.agora) })).sort((a, b) => (b.atrasoMin || 0) - (a.atrasoMin || 0));
           return {
-            ativos: ind.inicio.andamento,
+            ativos: todos.filter(carroAberto).length,
             pausados: ind.inicio.pausasAbertas,
             concluidos: ind.inicio.finalizados,
             finalizadosHoje,
@@ -1355,7 +1374,9 @@
           montarPainel,
           exemploLocal,
           nomePrestador,
-          recenciaCarro
+          recenciaCarro,
+          noRecorte,
+          carroAberto
         };
         root.FolhaGestaoTela = api;
         if (typeof module !== "undefined" && module.exports) module.exports = api;
@@ -22315,6 +22336,8 @@ ${suffix}`;
   var ordemOs = { chave: "recente", dir: -1 };
   var marcaAtual = M.GENERICA;
   var codigoGerado = "";
+  var periodoEscolhido = "recente";
+  var equipeConviteTocada = false;
   function texto(id, valor) {
     const el = $(id);
     if (el) el.textContent = valor == null ? "" : String(valor);
@@ -22367,6 +22390,7 @@ ${suffix}`;
     return {
       inicio: "2000-01-01",
       fim: "2100-12-31",
+      periodo: periodoEscolhido,
       agora: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes())
     };
   }
@@ -22394,7 +22418,7 @@ ${suffix}`;
     if ($("equipe-nome") && salvo.equipeNome) $("equipe-nome").value = salvo.equipeNome;
     if ($("conv-email") && salvo.convEmail) $("conv-email").value = salvo.convEmail;
     if ($("busca-carro") && salvo.busca) $("busca-carro").value = salvo.busca;
-    if ($("conv-equipe") && salvo.convEquipe) $("conv-equipe").value = salvo.convEquipe;
+    if ($("conv-equipe") && salvo.convEquipe != null) $("conv-equipe").value = salvo.convEquipe;
   }
   async function renovar(supabase) {
     try {
@@ -22450,6 +22474,23 @@ ${suffix}`;
     const geral = T.montarPainel(dados, {});
     const painel = T.montarPainel(dados, filtro);
     texto("st-empresa", (estado.demonstracao ? T.ROTULO_EXEMPLO + " " : "") + (dados.empresaNome || "Sua empresa"));
+    montarChips("chips-periodo", [
+      { valor: "recente", rotulo: "Em andamento e 90 dias", ativo: periodoEscolhido === "recente", aoClicar: () => {
+        periodoEscolhido = "recente";
+        if (dados) dados.periodo = periodoEscolhido;
+        desenhar();
+      } },
+      { valor: "mes", rotulo: "Este m\xEAs", ativo: periodoEscolhido === "mes", aoClicar: () => {
+        periodoEscolhido = "mes";
+        if (dados) dados.periodo = periodoEscolhido;
+        desenhar();
+      } },
+      { valor: "tudo", rotulo: "Tudo", ativo: periodoEscolhido === "tudo", aoClicar: () => {
+        periodoEscolhido = "tudo";
+        if (dados) dados.periodo = periodoEscolhido;
+        desenhar();
+      } }
+    ]);
     texto("n-ativos", geral.ativos);
     texto("n-pausados", geral.pausados);
     texto("n-concluidos", geral.concluidos);
@@ -22581,8 +22622,9 @@ ${suffix}`;
         opcao.textContent = equipe.nome;
         selectEquipe.appendChild(opcao);
       });
-      if (atual && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
-      else if (ativas.length) selectEquipe.value = ativas[0].id;
+      if (equipeConviteTocada && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
+      else if (!equipeConviteTocada && ativas.length) selectEquipe.value = ativas[0].id;
+      else selectEquipe.value = "";
     }
   }
   function preencherFiltros() {
@@ -22809,6 +22851,19 @@ ${suffix}`;
       return;
     }
     caixa.appendChild(tabelaSimples(["Motivo", "Vezes", "Minutos", "% do tempo", "Tempo \xFAtil"], linhas));
+    const cartoes = document.createElement("div");
+    cartoes.className = "ux-cartoes-tabela";
+    (pausas || []).filter((item) => item.qtd || item.fimExp).forEach((item) => {
+      const bloco = document.createElement("article");
+      bloco.className = "ux-item";
+      const titulo = document.createElement("b");
+      titulo.textContent = item.motivo;
+      bloco.appendChild(titulo);
+      bloco.appendChild(paragrafo((item.qtd || 0) + " vezes \xB7 " + (item.min || 0) + " min \xB7 " + (item.porcentagem || 0) + "% do tempo"));
+      bloco.appendChild(paragrafo(item.fimExp ? "Fora do tempo \xFAtil" : "Entra no tempo \xFAtil"));
+      cartoes.appendChild(bloco);
+    });
+    caixa.appendChild(cartoes);
   }
   function desenharTabelaFora(caixa, lista) {
     if (!caixa) return;
@@ -22837,6 +22892,26 @@ ${suffix}`;
         desenhar();
       }
     ));
+    const cartoes = document.createElement("div");
+    cartoes.className = "ux-cartoes-tabela";
+    lista.forEach((carro) => {
+      const bloco = document.createElement("article");
+      bloco.className = "ux-item";
+      const titulo = document.createElement("b");
+      titulo.textContent = (carro.os || "Sem OS") + " \xB7 " + (carro.veiculo || "");
+      bloco.appendChild(titulo);
+      bloco.appendChild(paragrafo((carro.setor || "") + " \xB7 " + (carro.prestadorNome || "Sem nome")));
+      bloco.appendChild(paragrafo((carro.tempo || "") + (carro.atrasoMin ? " \xB7 atraso " + GestoesLogica().fmtDuracao(carro.atrasoMin) : "")));
+      bloco.addEventListener("click", () => {
+        osAberta = carro.os || "";
+        filtro.busca = carro.os || "";
+        if ($("busca-carro")) $("busca-carro").value = filtro.busca;
+        telaAtual = "setores";
+        desenhar();
+      });
+      cartoes.appendChild(bloco);
+    });
+    caixa.appendChild(cartoes);
   }
   function desenharQuadrosEquipe(painel) {
     const equipes = limpar("lista-equipes");
@@ -22881,14 +22956,24 @@ ${suffix}`;
         }));
         acoes.appendChild(botao("+ Adicionar prestador", () => {
           if ($("conv-equipe")) $("conv-equipe").value = equipe.id;
+          equipeConviteTocada = true;
           if ($("conv-email")) $("conv-email").focus();
           telaAtual = "equipes";
         }));
         quadro.appendChild(acoes);
       }
-      const pessoas = vinculos.filter((item) => (item.equipe_id || item.equipeId || "") === (equipe.id || "") && item.status !== "revogado");
-      if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? "Nenhum prestador nesta equipe." : "Prestadores ainda sem equipe."));
-      pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas)));
+      const idsAtivas = {};
+      ativas.forEach((item) => {
+        idsAtivas[item.id] = true;
+      });
+      const pessoas = vinculos.filter((item) => {
+        if (item.status === "revogado") return false;
+        const equipePessoa = item.equipe_id || item.equipeId || "";
+        if (!equipe.id) return !equipePessoa || !idsAtivas[equipePessoa];
+        return equipePessoa === equipe.id;
+      });
+      if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? "Nenhum prestador nesta equipe." : "Prestadores sem equipe ativa. D\xE1 para mover daqui."));
+      pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas, dados.equipes || [])));
       equipes.appendChild(quadro);
     });
     arquivadas.forEach((equipe) => {
@@ -22898,7 +22983,8 @@ ${suffix}`;
       equipes.appendChild(bloco);
     });
   }
-  function cartaoPrestador(pessoa, equipes) {
+  function cartaoPrestador(pessoa, equipes, todas) {
+    const equipeAtual = (todas || []).find((item) => item.id === (pessoa.equipe_id || pessoa.equipeId));
     const bloco = document.createElement("div");
     bloco.className = "ux-pessoa";
     bloco.draggable = true;
@@ -22910,6 +22996,7 @@ ${suffix}`;
     bloco.appendChild(nome);
     bloco.appendChild(paragrafo(pessoa.email || ""));
     bloco.appendChild(selo(pessoa.status || "sem status"));
+    if (equipeAtual && equipeAtual.status !== "ativa") bloco.appendChild(paragrafo("Estava na equipe " + equipeAtual.nome + ", arquivada."));
     const mover = document.createElement("label");
     mover.textContent = "Mover para equipe";
     const select = document.createElement("select");
@@ -23140,6 +23227,8 @@ ${suffix}`;
   });
   function entrarDemonstracao() {
     dados = T.exemploLocal();
+    dados.periodo = periodoEscolhido;
+    equipeConviteTocada = false;
     filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
     equipeAberta = "";
     estado.demonstracao = true;
@@ -23263,6 +23352,7 @@ ${suffix}`;
       inicio: periodo.inicio,
       fim: periodo.fim,
       agora: periodo.agora,
+      periodo: periodoEscolhido,
       carros: carros.data || [],
       vinculos: vinculos.data || [],
       sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
@@ -23617,6 +23707,9 @@ ${suffix}`;
     filtro.prestador = $("filtro-prestador").value;
     desenhar();
   });
+  if ($("conv-equipe")) $("conv-equipe").addEventListener("change", () => {
+    equipeConviteTocada = true;
+  });
   var salvandoEquipe = false;
   var salvandoConvite = false;
   function chaveEquipe(nome) {
@@ -23790,12 +23883,29 @@ ${suffix}`;
     }
     codigoGerado = r.data && r.data.codigo || "";
     const link = M.linkGestao(location.origin + location.pathname.replace(/gestao\.html$/, "").replace(/\/gestao\/?$/, "/"), M.slugDaPagina(location));
-    texto("st-convite", "C\xF3digo de acesso: " + codigoGerado + ". Vale 24 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.");
-    try {
-      await navigator.clipboard.writeText(codigoGerado);
-    } catch (_) {
+    texto("st-convite", "C\xF3digo de acesso: " + codigoGerado + ". Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.");
+    const acoes = $("st-convite");
+    if (acoes && acoes.parentElement) {
+      let caixa = $("acoes-codigo-prestador");
+      if (!caixa) {
+        caixa = document.createElement("div");
+        caixa.id = "acoes-codigo-prestador";
+        caixa.className = "actions";
+        acoes.parentElement.appendChild(caixa);
+      }
+      caixa.replaceChildren();
+      caixa.appendChild(botao("Copiar c\xF3digo", async () => {
+        try {
+          await navigator.clipboard.writeText(codigoGerado);
+          texto("st-convite", "C\xF3digo copiado.");
+        } catch (_) {
+          texto("st-convite", "C\xF3digo de acesso: " + codigoGerado);
+        }
+      }));
+      caixa.appendChild(botao("Enviar c\xF3digo no WhatsApp", () => {
+        window.open(C.linkWhatsApp(link, email, codigoGerado), "_blank", "noopener");
+      }));
     }
-    window.open(C.linkWhatsApp(link, email, codigoGerado), "_blank", "noopener");
   }
   function aplicarMarca(marca) {
     marcaAtual = marca || M.GENERICA;

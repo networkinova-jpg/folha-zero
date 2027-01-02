@@ -1510,9 +1510,25 @@ async function gerarCodigoPrestador(email) {
   }
   codigoGerado = r.data && r.data.codigo || '';
   const link = M.linkGestao(location.origin + location.pathname.replace(/gestao\.html$/, '').replace(/\/gestao\/?$/, '/'), M.slugDaPagina(location));
-  texto('st-convite', 'Código de acesso: ' + codigoGerado + '. Vale 24 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.');
-  try { await navigator.clipboard.writeText(codigoGerado); } catch (_) {}
-  window.open(C.linkWhatsApp(link, email, codigoGerado), '_blank', 'noopener');
+  texto('st-convite', 'Código de acesso: ' + codigoGerado + '. Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.');
+  const acoes = $('st-convite');
+  if (acoes && acoes.parentElement) {
+    let caixa = $('acoes-codigo-prestador');
+    if (!caixa) {
+      caixa = document.createElement('div');
+      caixa.id = 'acoes-codigo-prestador';
+      caixa.className = 'actions';
+      acoes.parentElement.appendChild(caixa);
+    }
+    caixa.replaceChildren();
+    caixa.appendChild(botao('Copiar código', async () => {
+      try { await navigator.clipboard.writeText(codigoGerado); texto('st-convite', 'Código copiado.'); }
+      catch (_) { texto('st-convite', 'Código de acesso: ' + codigoGerado); }
+    }));
+    caixa.appendChild(botao('Enviar código no WhatsApp', () => {
+      window.open(C.linkWhatsApp(link, email, codigoGerado), '_blank', 'noopener');
+    }));
+  }
 }
 
 function aplicarMarca(marca) {

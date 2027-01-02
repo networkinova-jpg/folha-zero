@@ -191,7 +191,7 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(conta.includes('filaPendente'), true);
   assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v27'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v28'"), true);
   assert.equal(html.includes('\u2014'), false);
   assert.equal(pagina.includes('\u2014'), false);
   assert.equal(conta.includes('\u2014'), false);

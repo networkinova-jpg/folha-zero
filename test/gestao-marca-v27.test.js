@@ -60,6 +60,10 @@ test('a entrada da Gestão pede e-mail e código, com Google visível e sem cada
   assert.equal(js.includes('gestao-entrar-codigo'), false);
   assert.equal(fs.readFileSync(path.join(raiz, 'acesso-codigo.js'), 'utf8').includes('gestao-entrar-codigo'), true);
   assert.equal(edge.includes('generateLink'), true);
+  assert.equal(edge.includes('listUsers'), false);
+  assert.equal(edge.includes('gestao_reservar_codigo'), true);
+  assert.equal(edge.includes('gestao_liberar_codigo'), true);
+  assert.equal(edge.includes('gestao_confirmar_codigo'), true);
   assert.equal(edge.includes('smtp'), false);
   assert.equal(edge.includes('service_role'), false);
   assert.equal(edge.includes('SUPABASE_SERVICE_ROLE_KEY'), true);
@@ -69,12 +73,25 @@ test('a entrada da Gestão pede e-mail e código, com Google visível e sem cada
 
 test('o código de acesso não usa Math.random e o WhatsApp só abre o compartilhamento', () => {
   const sql = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102170000_gestao_codigo_acesso.sql'), 'utf8');
+  const seguro = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102180000_gestao_codigo_seguranca.sql'), 'utf8');
+  const marcaSql = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102181000_gestao_marca_seguranca.sql'), 'utf8');
   const painel = fs.readFileSync(path.join(raiz, 'admin-painel.js'), 'utf8');
+  const gestao = fs.readFileSync(path.join(raiz, 'gestao-producao.js'), 'utf8');
   const admin = fs.readFileSync(path.join(raiz, 'admin.html'), 'utf8');
   assert.equal(sql.includes('gen_random_uuid()'), true);
   assert.equal(sql.includes('random()'), false);
   assert.equal(sql.includes('codigo_hash'), true);
   assert.equal(sql.includes('codigo_sal'), true);
+  assert.equal(seguro.includes('gestao_hmac'), true);
+  assert.equal(seguro.includes("interval '2 hours'"), true);
+  assert.equal(seguro.includes("'geral'"), false);
+  assert.equal(seguro.includes('use_google'), true);
+  assert.equal(marcaSql.includes('revoke usage on schema private from anon'), true);
+  assert.equal(marcaSql.includes('drop policy if exists gestao_logos_leitura'), true);
+  assert.equal(gestao.includes('window.open(C.linkWhatsApp'), true);
+  assert.equal(gestao.includes("texto('st-convite', 'Código de acesso: ' + codigoGerado"), true);
+  assert.equal(/gerarCodigoPrestador[\s\S]*window\.open\(C\.linkWhatsApp/.test(gestao), true);
+  assert.equal(gestao.includes('Copiar código'), true);
   assert.equal(codigo.linkWhatsApp('https://exemplo.test/gestao.html?e=oficina', 'gestor@example.invalid', '123456').startsWith('https://wa.me/?text='), true);
   assert.equal(admin.includes('Link da Gestão da empresa'), true);
   assert.equal(admin.includes('Gerar código de acesso'), true);
@@ -84,7 +101,7 @@ test('o código de acesso não usa Math.random e o WhatsApp só abre o compartil
   assert.equal(admin.includes('\u2014'), false);
 });
 
-test('a leitura anônima da marca não abre dado privado e o cache sobe para v27', () => {
+test('a leitura anônima da marca não abre dado privado e o cache sobe para v28', () => {
   const sql = fs.readFileSync(path.join(raiz, 'supabase/migrations/20270102160000_gestao_marca_empresa.sql'), 'utf8');
   const docs = fs.readFileSync(path.join(raiz, 'docs/gestao-marca-v27.md'), 'utf8');
   const marcaJs = fs.readFileSync(path.join(raiz, 'gestao-marca.js'), 'utf8');
@@ -92,11 +109,14 @@ test('a leitura anônima da marca não abre dado privado e o cache sobe para v27
   const painel = fs.readFileSync(path.join(raiz, 'admin-painel.js'), 'utf8');
   const sw = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
   const index = fs.readFileSync(path.join(raiz, 'index.html'), 'utf8');
+  const admin = fs.readFileSync(path.join(raiz, 'admin.html'), 'utf8');
   assert.equal(sql.includes("'nome', linha.nome"), true);
   assert.equal(sql.includes("'logo_url'"), true);
   assert.equal(sql.includes("'cor'"), true);
   assert.equal(sql.includes('grant execute on function public.gestao_marca_por_slug(text) to anon, authenticated'), true);
   assert.equal(sql.includes('security invoker'), true);
+  assert.equal(admin.includes('Remover logo'), true);
+  assert.equal(admin.includes('Voltar à cor padrão'), true);
   assert.equal(sql.includes("set search_path = ''"), true);
   assert.equal(docs.includes('Exceção') || docs.includes('leitura anônima') || docs.includes('Leitura anônima'), true);
   assert.equal(marcaJs.includes("localStorage.getItem('folhazero_v1')"), false);
@@ -104,6 +124,6 @@ test('a leitura anônima da marca não abre dado privado e o cache sobe para v27
   assert.equal(painel.includes("localStorage.getItem('folhazero_v1')"), false);
   assert.equal(marcaJs.includes('localStorage.removeItem'), false);
   assert.equal(index.includes('Folha Zero'), true);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v27'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v28'"), true);
   assert.equal(sw.includes("k.startsWith('folha-zero-') && k !== CACHE"), true);
 });

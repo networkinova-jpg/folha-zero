@@ -14,17 +14,25 @@ A tela de entrada precisa mostrar nome, logo e cor antes do login. Por isso exis
 
 Ela devolve só `nome`, `logo_url` e `cor`. Não devolve id da empresa, e-mail, convite, lista de empresas nem dado de pessoa. Sem o slug, ninguém lista as empresas.
 
-O bucket `gestao-logos` é público só para leitura do arquivo do logo. A gravação fica com o Dono.
+Essa função pública é a única exceção com poder especial no schema exposto. Assim `anon` não recebe USAGE no schema `private`.
+
+O bucket `gestao-logos` é público só para abrir o arquivo do logo pelo endereço conhecido. Não há política de leitura que permita listar os arquivos. A gravação fica com o Dono. Empresa arquivada não mostra marca.
 
 ## Código de acesso
 
-O Dono ou o gestor gera um código de 6 dígitos no Painel ou na Gestão. O código vale 24 horas, é de uso único, fica preso ao e-mail e à empresa, e pode ser revogado. O banco guarda só o hash com sal.
+O Dono ou o gestor gera um código de 6 dígitos no Painel ou na Gestão. O código vale 2 horas, é de uso único, fica preso ao e-mail e à empresa, e pode ser revogado. O banco guarda só o HMAC com sal e segredo do servidor.
 
-O envio é manual: copiar ou abrir o WhatsApp. O app não manda mensagem sozinho.
+O código só entra em conta criada por este fluxo. Conta que já existe, inclusive a do Dono, de outro gestor ou de outro prestador, entra com Google e aceita o convite depois. O código também deixa de valer se a conta ganhar outro papel ou vínculo com outra empresa.
 
-A conferência ocorre na Edge Function `gestao-entrar-codigo`, com `generateLink` no servidor e sem SMTP. Não há cadastro com e-mail sem verificação.
+A reserva do código só vira uso depois que a sessão é criada. Se a sessão falhar, o código continua válido.
 
-A aprovação do Dono para convite de gestor continua igual.
+O limite de tentativas é por e-mail. Não há trava global.
+
+O envio é manual: a tela mostra o código e a pessoa escolhe copiar ou abrir o WhatsApp. O app não manda mensagem sozinho.
+
+A conferência ocorre na Edge Function `gestao-entrar-codigo`, com `generateLink` no servidor e sem SMTP. A busca da conta não usa lista paginada. Não há cadastro com e-mail sem verificação.
+
+A aprovação do Dono para convite de gestor continua igual. Troca de gestor continua pelo convite e pela confirmação em Pedidos.
 
 ## Instalação
 

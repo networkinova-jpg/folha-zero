@@ -51,7 +51,7 @@ test('cada arquivo do service worker já está no site publicado ou entra no pac
     if (!igual) obrigatorios.set(rel, resposta.status === 200 ? 'restaurar' : 'remover');
   }
   const swTexto = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
-  if (!swTexto.includes("const CACHE = 'folha-zero-v27'")) {
+  if (!swTexto.includes("const CACHE = 'folha-zero-v28'")) {
     ['acesso.js', 'app.js', 'copia-conta.bundle.js', 'index.html', 'sw.js', 'persistencia.js', 'folha-zero-config.js', 'styles.css'].forEach((nome) => {
       assert.equal(obrigatorios.has(nome), false, nome);
     });

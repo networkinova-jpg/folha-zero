@@ -385,7 +385,7 @@ function desenharMarca(supabase) {
   if (!sel) return;
   const atual = sel.value;
   sel.replaceChildren();
-  (cacheListas.empresas || []).filter((item) => R.empresaAceita(item.nome)).forEach((item) => {
+  (cacheListas.empresas || []).filter((item) => R.empresaAceita(item.nome) && item.status !== 'arquivada').forEach((item) => {
     const op = document.createElement('option');
     op.value = item.id;
     op.textContent = item.nome || 'Sem nome';
@@ -401,6 +401,16 @@ function desenharMarca(supabase) {
   if (salvar && !salvar.dataset.ligado) {
     salvar.dataset.ligado = '1';
     salvar.addEventListener('click', () => salvarMarca(supabaseAtual || supabase));
+  }
+  const removerLogo = $('btn-marca-logo-remover');
+  if (removerLogo && !removerLogo.dataset.ligado) {
+    removerLogo.dataset.ligado = '1';
+    removerLogo.addEventListener('click', () => salvarMarca(supabaseAtual || supabase, { removerLogo: true }));
+  }
+  const corPadrao = $('btn-marca-cor-padrao');
+  if (corPadrao && !corPadrao.dataset.ligado) {
+    corPadrao.dataset.ligado = '1';
+    corPadrao.addEventListener('click', () => salvarMarca(supabaseAtual || supabase, { corPadrao: true }));
   }
   const copiar = $('btn-link-copiar');
   if (copiar && !copiar.dataset.ligado) {
@@ -452,7 +462,7 @@ function ligarCodigoPainel() {
 
 function mostrarCodigoGerado(email, codigo, link) {
   codigoAcessoAtual = { email: email, codigo: codigo, link: link };
-  texto('st-codigo-acesso', 'Código de acesso: ' + codigo + '. Vale 24 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.');
+  texto('st-codigo-acesso', 'Código de acesso: ' + codigo + '. Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.');
   if ($('btn-codigo-copiar')) $('btn-codigo-copiar').classList.remove('hidden');
   if ($('btn-codigo-whatsapp')) $('btn-codigo-whatsapp').classList.remove('hidden');
 }
@@ -465,11 +475,11 @@ async function gerarCodigoPainel(convite) {
   const link = M.linkGestao(origemPainel(), item.slug || M.slugLimpo(item.nome));
   if (!supabaseAtual) {
     mostrarCodigoGerado(email, '123456', link);
-    texto('st-codigo-acesso', 'Exemplo local. Código de acesso: 123456. Vale 24 horas.');
+    texto('st-codigo-acesso', 'Exemplo local. Código de acesso: 123456. Vale 2 horas.');
     return;
   }
   const r = await criarChamada(supabaseAtual)('painel_gerar_codigo_acesso', { p_empresa: item.id, p_email: email });
-  if (!r.ok) { texto('st-codigo-acesso', 'Não foi possível gerar o código agora.'); return; }
+  if (!r.ok) { texto('st-codigo-acesso', 'Não foi possível gerar o código. Se a conta já existe, a pessoa entra com Google e aceita o convite.'); return; }
   mostrarCodigoGerado(email, r.data && r.data.codigo, link);
 }
 
@@ -484,33 +494,41 @@ async function revogarCodigoPainel() {
   texto('st-codigo-acesso', 'Código revogado. Gere outro se precisar.');
 }
 
-async function salvarMarca(supabase) {
+async function salvarMarca(supabase, opcoes) {
+  const escolha = opcoes || {};
   const item = empresaMarcaAtual();
   if (!item) { texto('st-marca', 'Escolha a empresa.'); return; }
-  const cor = $('marca-cor').value;
+  const cor = escolha.corPadrao ? '' : $('marca-cor').value;
   const arquivo = $('marca-logo-arquivo') && $('marca-logo-arquivo').files && $('marca-logo-arquivo').files[0];
-  if (arquivo) {
+  if (arquivo && !escolha.removerLogo) {
     if (arquivo.size > 307200) { texto('st-marca', 'O logo precisa ter até 300 KB.'); return; }
     if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) { texto('st-marca', 'Use um logo PNG, JPG ou WEBP.'); return; }
   }
   if (!supabase) {
-    item.cor = cor;
-    if (arquivo) item.logo_path = 'icons/logo-oficina-exemplo.png';
+    item.cor = escolha.corPadrao ? '#0f5c4a' : cor;
+    if (escolha.removerLogo) item.logo_path = '';
+    else if (arquivo) item.logo_path = 'icons/logo-oficina-exemplo.png';
+    if ($('marca-cor') && escolha.corPadrao) $('marca-cor').value = '#0f5c4a';
     texto('st-marca', 'Marca de exemplo salva neste navegador.');
     atualizarLinkGestao();
     return;
   }
   let logoPath = item.logo_path || null;
-  if (arquivo) {
+  if (escolha.removerLogo) logoPath = '';
+  else if (arquivo) {
     const slug = item.slug || M.slugLimpo(item.nome);
     const ext = arquivo.type === 'image/png' ? 'png' : arquivo.type === 'image/webp' ? 'webp' : 'jpg';
     logoPath = slug + '/logo.' + ext;
     const envio = await supabase.storage.from('gestao-logos').upload(logoPath, arquivo, { upsert: true, contentType: arquivo.type });
     if (envio.error) { texto('st-marca', 'O logo não foi enviado. Confira o tamanho e o tipo do arquivo.'); return; }
   }
-  const r = await criarChamada(supabase)('painel_gravar_marca', { p_empresa: item.id, p_logo_path: logoPath, p_cor: cor });
+  const r = await criarChamada(supabase)('painel_gravar_marca', {
+    p_empresa: item.id,
+    p_logo_path: escolha.removerLogo || arquivo ? logoPath : null,
+    p_cor: escolha.corPadrao ? '' : cor
+  });
   if (!r.ok) { texto('st-marca', 'A marca não foi salva agora.'); return; }
-  texto('st-marca', 'Marca salva. A empresa contribui só o logo e a cor.');
+  texto('st-marca', escolha.removerLogo ? 'Logo removido.' : (escolha.corPadrao ? 'Cor padrão restaurada.' : 'Marca salva. A empresa contribui só o logo e a cor.'));
   await carregar(supabase);
 }
 

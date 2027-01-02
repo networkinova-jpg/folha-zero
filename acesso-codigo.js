@@ -24,6 +24,7 @@
     if (motivo === 'email_invalido') return 'Digite o e-mail do convite.';
     if (motivo === 'codigo_invalido') return 'Digite o código de acesso de 6 números.';
     if (motivo === 'bloqueado') return 'Muitas tentativas. Espere um pouco e peça um código novo.';
+    if (motivo === 'use_google') return 'Esta conta já existe. Entre com Google e aceite o convite.';
     if (motivo === 'rede') return 'Não foi possível conferir o código agora.';
     if (motivo === 'funcao_ausente') return 'A entrada por código ainda não foi ligada neste projeto.';
     return 'E-mail ou código inválido. Peça um código novo ao gestor ou ao Dono.';
@@ -57,7 +58,11 @@
       try { dados = await resposta.json(); } catch (_) { dados = null; }
       if (resposta.status === 404) return { ok: false, motivo: 'funcao_ausente', mensagem: mensagem('funcao_ausente') };
       if (!resposta.ok || !dados || !dados.hashed_token) {
-        const motivo = dados && dados.motivo === 'bloqueado' ? 'bloqueado' : 'invalido';
+        const motivo = dados && dados.motivo === 'bloqueado'
+          ? 'bloqueado'
+          : dados && dados.motivo === 'use_google'
+            ? 'use_google'
+            : 'invalido';
         return { ok: false, motivo: motivo, mensagem: mensagem(motivo) };
       }
       return { ok: true, hashed_token: dados.hashed_token };

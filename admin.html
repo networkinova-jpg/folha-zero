@@ -165,6 +165,8 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         <label>Cor de destaque<input id="marca-cor" type="color" value="#0f5c4a"></label>
         <label>Logo da empresa<input id="marca-logo-arquivo" type="file" accept="image/png,image/jpeg,image/webp"></label>
         <button type="button" class="btn primary big" id="btn-marca-salvar">Salvar marca</button>
+        <button type="button" class="btn ghost" id="btn-marca-logo-remover">Remover logo</button>
+        <button type="button" class="btn ghost" id="btn-marca-cor-padrao">Voltar à cor padrão</button>
         <p id="st-marca" class="hint"></p>
         <div class="card" id="link-gestao-card">
           <h3>Link da Gestão da empresa</h3>
@@ -174,7 +176,7 @@ body.ux svg.ux-g{width:18px;height:18px;vertical-align:-3px;margin-right:6px}
         </div>
         <div class="card" id="codigo-acesso-card">
           <h3>Código de acesso</h3>
-          <p class="hint">Gera um código de 6 números para o e-mail convidado. Vale 24 horas. Copie ou abra o WhatsApp. Nada é enviado sozinho.</p>
+          <p class="hint">Gera um código de 6 números para o e-mail convidado. Vale 2 horas. Conta que já existe entra com Google. Copie ou abra o WhatsApp. Nada é enviado sozinho.</p>
           <label>E-mail do convite<input id="codigo-email" type="email" autocomplete="off"></label>
           <button type="button" class="btn primary big" id="btn-codigo-gerar">Gerar código de acesso</button>
           <button type="button" class="btn ghost" id="btn-codigo-revogar">Revogar código</button>

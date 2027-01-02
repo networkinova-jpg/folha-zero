@@ -20,7 +20,7 @@ begin
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.proname = 'gestao_marca_por_slug';
-  if definer then raise exception 'leitura publica ficou security definer'; end if;
+  if definer then raise exception 'leitura publica ficou security definer antes do reforco'; end if;
   if has_table_privilege('anon', 'public.painel_empresas', 'select') then
     raise exception 'anon leu painel_empresas';
   end if;
