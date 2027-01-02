@@ -3,6 +3,9 @@
 -- Não apaga lançamentos, copias_conta, empresas, convites nem fichas já gravadas.
 -- Não altera políticas abertas: as tabelas continuam com RLS e sem GRANT para anon/authenticated.
 -- Funções novas: private SECURITY DEFINER com search_path vazio; public SECURITY INVOKER.
+-- Não reabre ficha encerrada sozinha: isso só acontece depois de um consentimento novo.
+
+begin;
 
 -- Nome visível do prestador: conta do painel, metadados do Google, ou o e-mail.
 create or replace function private.gestao_nome_visivel(p_user uuid)
@@ -232,11 +235,11 @@ begin
   if not found then
     return jsonb_build_object('ok', true, 'retirou', false, 'motivo', 'ausente');
   end if;
-  if sit is distinct from 'ativo' then
-    return jsonb_build_object('ok', true, 'retirou', false, 'motivo', 'historico');
-  end if;
   delete from public.gestao_pausas where carro_id = carro;
-  delete from public.gestao_carros where id = carro and prestador_user_id = uid and status = 'ativo';
+  delete from public.gestao_carros
+  where id = carro
+    and prestador_user_id = uid
+    and empresa_id = p_empresa;
   return jsonb_build_object('ok', true, 'retirou', true);
 end;
 $$;
@@ -999,6 +1002,160 @@ begin
 end;
 $$;
 
+do $$
+declare
+  nome_unico text;
+begin
+  select con.conname into nome_unico
+  from pg_catalog.pg_constraint con
+  join pg_catalog.pg_class rel on rel.oid = con.conrelid
+  join pg_catalog.pg_namespace nsp on nsp.oid = rel.relnamespace
+  where nsp.nspname = 'public'
+    and rel.relname = 'gestao_carros'
+    and con.contype = 'u'
+    and pg_catalog.pg_get_constraintdef(con.oid) ilike '%prestador_user_id%'
+    and pg_catalog.pg_get_constraintdef(con.oid) ilike '%origem_id%'
+    and pg_catalog.pg_get_constraintdef(con.oid) not ilike '%empresa_id%';
+  if nome_unico is not null then
+    execute pg_catalog.format('alter table public.gestao_carros drop constraint %I', nome_unico);
+  end if;
+end $$;
+
+alter table public.gestao_carros drop constraint if exists gestao_carros_empresa_prestador_origem;
+alter table public.gestao_carros
+  add constraint gestao_carros_empresa_prestador_origem
+  unique (empresa_id, prestador_user_id, origem_id);
+
+create or replace function private.gestao_enviar_carro(
+  p_empresa uuid,
+  p_dispositivo text,
+  p_origem text,
+  p_os text,
+  p_veiculo text,
+  p_setor text,
+  p_situacao text,
+  p_data_inicio date,
+  p_hora_inicio text,
+  p_data_termino date,
+  p_hora_termino text,
+  p_pausas jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid;
+  vinculo public.gestao_vinculos%rowtype;
+  carro uuid;
+  sit text;
+  item jsonb;
+  motivo text;
+  outro boolean;
+  inicio text;
+  fim text;
+begin
+  uid := private.gestao_exigir_sessao();
+  if not private.gestao_envio_liberado(p_empresa) then
+    raise exception 'envio_bloqueado' using errcode = '42501';
+  end if;
+  perform private.gestao_aparelho_ativo(p_dispositivo);
+  select * into vinculo
+  from public.gestao_vinculos
+  where user_id = uid and empresa_id = p_empresa and status = 'ativo';
+  if not found or vinculo.consentimento_em is null then
+    raise exception 'sem_consentimento' using errcode = '42501';
+  end if;
+  select id, status into carro, sit
+  from public.gestao_carros
+  where empresa_id = p_empresa
+    and prestador_user_id = uid
+    and origem_id = pg_catalog.btrim(p_origem);
+  if found then
+    update public.gestao_carros
+    set os = pg_catalog.btrim(p_os),
+        veiculo = pg_catalog.btrim(p_veiculo),
+        setor = pg_catalog.btrim(p_setor),
+        situacao = pg_catalog.btrim(p_situacao),
+        data_inicio = p_data_inicio,
+        hora_inicio = nullif(pg_catalog.btrim(coalesce(p_hora_inicio, '')), ''),
+        data_termino = p_data_termino,
+        hora_termino = nullif(pg_catalog.btrim(coalesce(p_hora_termino, '')), ''),
+        equipe_id = vinculo.equipe_id,
+        status = 'ativo',
+        atualizado_em = now()
+    where id = carro
+      and empresa_id = p_empresa
+      and prestador_user_id = uid;
+  else
+    insert into public.gestao_carros (
+      empresa_id, prestador_user_id, equipe_id, origem_id, os, veiculo, setor, situacao,
+      data_inicio, hora_inicio, data_termino, hora_termino, status
+    ) values (
+      p_empresa, uid, vinculo.equipe_id, pg_catalog.btrim(p_origem), pg_catalog.btrim(p_os), pg_catalog.btrim(p_veiculo),
+      pg_catalog.btrim(p_setor), pg_catalog.btrim(p_situacao), p_data_inicio,
+      nullif(pg_catalog.btrim(coalesce(p_hora_inicio, '')), ''),
+      p_data_termino, nullif(pg_catalog.btrim(coalesce(p_hora_termino, '')), ''), 'ativo'
+    ) returning id into carro;
+  end if;
+  delete from public.gestao_pausas where carro_id = carro;
+  if p_pausas is not null and pg_catalog.jsonb_typeof(p_pausas) = 'array' then
+    for item in select value from pg_catalog.jsonb_array_elements(p_pausas)
+    loop
+      motivo := pg_catalog.btrim(coalesce(item ->> 'motivo', ''));
+      outro := coalesce((item ->> 'outro')::boolean, false);
+      inicio := item ->> 'inicio';
+      fim := nullif(item ->> 'fim', '');
+      insert into public.gestao_pausas (carro_id, motivo, outro, inicio, fim)
+      values (carro, motivo, outro, inicio, fim);
+    end loop;
+  end if;
+  return jsonb_build_object('ok', true, 'carro', carro, 'status', 'ativo');
+end;
+$$;
+
+create or replace function private.painel_situacao_empresa(p_empresa uuid, p_status text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  atual public.painel_empresas%rowtype;
+begin
+  perform private.painel_exigir_dono();
+  if p_status not in ('ativo', 'suspenso', 'revogado') then
+    raise exception 'status_invalido' using errcode = '23514';
+  end if;
+  select * into atual
+  from public.painel_empresas
+  where id = p_empresa and private.painel_nome_empresa(nome) <> 'inova blindagem';
+  if not found then
+    raise exception 'empresa_ausente' using errcode = '23514';
+  end if;
+  if atual.status = 'arquivada' then
+    raise exception 'empresa_arquivada' using errcode = '23514';
+  end if;
+  if p_status = 'ativo' and atual.gerente_user_id is not null and exists (
+    select 1 from public.painel_empresas e
+    where e.gerente_user_id = atual.gerente_user_id
+      and e.id is distinct from p_empresa
+      and e.status = 'ativo'
+  ) then
+    raise exception 'gerente_varias_empresas' using errcode = '23514';
+  end if;
+  update public.painel_empresas set status = p_status
+  where id = p_empresa;
+  return jsonb_build_object('ok', true, 'status', p_status);
+end;
+$$;
+
+revoke all on function private.gestao_enviar_carro(uuid, text, text, text, text, text, text, date, text, date, text, jsonb) from public, anon;
+revoke all on function private.painel_situacao_empresa(uuid, text) from public, anon;
+grant execute on function private.gestao_enviar_carro(uuid, text, text, text, text, text, text, date, text, date, text, jsonb) to authenticated;
+grant execute on function private.painel_situacao_empresa(uuid, text) to authenticated;
+
 revoke all on function private.painel_resumo() from public, anon;
 revoke all on function private.painel_criar_convite(text, text, uuid) from public, anon;
 revoke all on function private.painel_aceitar_convite(text) from public, anon;
@@ -1018,3 +1175,5 @@ grant execute on function private.gestao_aceitar_convite(text) to authenticated;
 grant execute on function private.gestao_consentir(uuid, text, boolean) to authenticated;
 
 notify pgrst, 'reload schema';
+
+commit;

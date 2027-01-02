@@ -33,12 +33,20 @@ function cliente() {
 }
 
 function mostrar(tipo) {
-  if (tipo !== 'dono') texto('chip-conta', '');
-  if (tipo === 'dono') aplicarVista({ sessao: true, dono: true });
-  else if (tipo === 'recusa') aplicarVista({ sessao: true, dono: false });
-  else if (tipo === 'sessao_expirada') aplicarVista({ sessao: true, dono: false, situacao: 'sessao_expirada' });
-  else if (tipo === 'erro_temporario') aplicarVista({ sessao: true, dono: false, situacao: 'erro_temporario' });
-  else aplicarVista({ sessao: false, dono: false });
+  if (tipo === 'dono') {
+    aplicarVista({ sessao: true, dono: true });
+    return;
+  }
+  if (tipo === 'recusa' || tipo === 'sessao_expirada' || tipo === 'erro_temporario' || tipo === 'sql_ausente' || tipo === 'entrada') {
+    texto('chip-conta', '');
+    if (tipo === 'recusa') aplicarVista({ sessao: true, dono: false });
+    else if (tipo === 'sessao_expirada') aplicarVista({ sessao: true, dono: false, situacao: 'sessao_expirada' });
+    else if (tipo === 'erro_temporario' || tipo === 'sql_ausente') aplicarVista({ sessao: true, dono: false, situacao: 'erro_temporario' });
+    else aplicarVista({ sessao: false, dono: false });
+    return;
+  }
+  const frase = fraseFalhaPainel(tipo, 'Não foi possível concluir agora. Tente de novo.', 'Não foi possível concluir agora. Tente de novo.');
+  if (frase) avisar(frase);
 }
 
 function avisar(msg) {
@@ -866,7 +874,11 @@ async function decidir(supabase, id, aprovar) {
 async function agir(supabase, nome, args) {
   const chamar = criarChamada(supabase);
   const feito = await chamar(nome, args);
-  if (!feito.ok) return mostrar(feito.tipo);
+  if (!feito.ok) {
+    const frase = fraseFalhaPainel(feito.tipo, 'O banco ainda não aceita esta ação.', 'Não foi possível concluir agora. Tente de novo.');
+    if (frase) return avisar(frase);
+    return mostrar(feito.tipo);
+  }
   await carregar(supabase);
 }
 
@@ -991,8 +1003,12 @@ $('form-convite').addEventListener('submit', async (ev) => {
     p_tipo: $('conv-tipo').value,
     p_empresa: null
   });
-  if (!criado.ok) return mostrar(criado.tipo);
-  texto('st-convite', 'Convite criado. Gere o código de acesso na empresa e envie você mesmo. Nenhum e-mail foi enviado.');
+  if (!criado.ok) {
+    const frase = fraseFalhaPainel(criado.tipo, 'O banco ainda não aceita criar este convite.', 'Não foi possível criar o convite agora.');
+    if (frase) return avisar(frase);
+    return mostrar(criado.tipo);
+  }
+  texto('st-convite', 'Convite criado. Se precisar, use Copiar código do convite na lista. Não é o código de acesso de 6 números. Nenhum e-mail foi enviado.');
   await carregar(supabase);
 });
 if ($('form-gestor')) $('form-gestor').addEventListener('submit', async (ev) => {
@@ -1019,7 +1035,14 @@ if ($('form-gestor')) $('form-gestor').addEventListener('submit', async (ev) => 
   } else {
     criado = await criarChamada(supabase)('painel_criar_empresa', { p_nome: nome, p_email: email });
   }
-  if (!criado.ok) return mostrar(criado.tipo);
+  if (!criado.ok) {
+    const frase = fraseFalhaPainel(criado.tipo, 'O banco ainda não aceita criar este convite.', 'Não foi possível criar o convite agora.');
+    if (frase) {
+      texto('st-gestor', frase);
+      return avisar(frase);
+    }
+    return mostrar(criado.tipo);
+  }
   texto('st-gestor', 'Convite criado. O gestor entra na Gestão com Google usando ' + email + ' e toca em Aceitar. Depois, confirme em Pedidos. Nenhum e-mail foi enviado, então avise o gestor.');
   await carregar(supabase);
 });
@@ -1035,7 +1058,14 @@ $('form-empresa').addEventListener('submit', async (ev) => {
     p_nome: $('emp-nome').value,
     p_email: $('emp-email').value
   });
-  if (!criado.ok) return mostrar(criado.tipo);
+  if (!criado.ok) {
+    const frase = fraseFalhaPainel(criado.tipo, 'O banco ainda não aceita criar esta empresa.', 'Não foi possível criar a empresa agora.');
+    if (frase) {
+      texto('st-empresa', frase);
+      return avisar(frase);
+    }
+    return mostrar(criado.tipo);
+  }
   texto('st-empresa', 'Empresa criada. O gestor entra na Gestão com Google usando ' + $('emp-email').value.trim() + ' e toca em Aceitar. Depois, confirme em Pedidos.');
   await carregar(supabase);
 });

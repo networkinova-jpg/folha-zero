@@ -611,22 +611,47 @@
           const mapa = escolhas(storage);
           return (entries || []).filter((e) => e && e.id && mapa[e.id] === true).map((e) => e.id);
         }
-        function retiradas(storage) {
-          const json = lerJson(storage, CHAVE_RETIRADA, []);
-          return Array.isArray(json) ? json.filter((id) => typeof id === "string" && id) : [];
+        function idRetirada(item) {
+          if (typeof item === "string") return item;
+          if (item && typeof item === "object" && typeof item.id === "string") return item.id;
+          return "";
         }
-        function enfileirarRetirada(storage, id) {
+        function empresaRetirada(item) {
+          if (item && typeof item === "object" && typeof item.empresa === "string") return item.empresa;
+          return "";
+        }
+        function retiradasDetalhe(storage) {
+          const json = lerJson(storage, CHAVE_RETIRADA, []);
+          if (!Array.isArray(json)) return [];
+          return json.map((item) => {
+            const id = idRetirada(item);
+            if (!id) return null;
+            return { id, empresa: empresaRetirada(item) };
+          }).filter(Boolean);
+        }
+        function retiradas(storage) {
+          return retiradasDetalhe(storage).map((item) => item.id);
+        }
+        function enfileirarRetirada(storage, id, empresa) {
           if (!id) return retiradas(storage);
-          const atual = retiradas(storage);
-          if (atual.indexOf(id) < 0) atual.push(id);
+          const atual = retiradasDetalhe(storage);
+          const empresaId = empresa ? String(empresa) : "";
+          const indice = atual.findIndex((item) => item.id === id && (!empresaId || !item.empresa || item.empresa === empresaId));
+          if (indice < 0) atual.push({ id, empresa: empresaId });
+          else if (empresaId && !atual[indice].empresa) atual[indice].empresa = empresaId;
           storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
           tirarDaFila(storage, id);
-          return atual;
+          return atual.map((item) => item.id);
         }
-        function tirarRetirada(storage, id) {
-          const atual = retiradas(storage).filter((item) => item !== id);
+        function tirarRetirada(storage, id, empresa) {
+          const empresaId = empresa ? String(empresa) : "";
+          const atual = retiradasDetalhe(storage).filter((item) => {
+            if (item.id !== id) return true;
+            if (!empresaId || !item.empresa) return false;
+            return item.empresa !== empresaId;
+          });
           storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
-          return atual;
+          return atual.map((item) => item.id);
         }
         const api = {
           CHAVE_FILA,
@@ -649,6 +674,7 @@
           aparelho,
           idsCompartilhados,
           retiradas,
+          retiradasDetalhe,
           enfileirarRetirada,
           tirarRetirada
         };
@@ -21817,8 +21843,8 @@ ${suffix}`;
     if (pendente) {
       const equipe = convite && convite.equipe_nome || posicao && posicao.equipe_nome || "da empresa";
       const empresa = convite && convite.empresa_nome || posicao && posicao.empresa_nome || "a empresa";
-      if (posicao && posicao.empresa_status === "arquivada") {
-        funil.innerHTML = "<p>A empresa " + esc(empresa) + " foi arquivada antes do consentimento. Toque em Sair desta empresa para poder entrar em outra. Nada \xE9 apagado neste celular.</p>";
+      if (posicao && posicao.status === "pendente_consentimento" && posicao.empresa_status === "arquivada" && !(convite && convite.pendente)) {
+        funil.innerHTML = "<p>A empresa " + esc(posicao.empresa_nome || empresa) + " foi arquivada antes do consentimento. Toque em Sair desta empresa para poder entrar em outra. Nada \xE9 apagado neste celular.</p>";
         if (mais) mais.classList.remove("hidden");
         if ($("btn-gestao-revogar")) {
           $("btn-gestao-revogar").classList.remove("hidden");
@@ -21855,10 +21881,10 @@ ${suffix}`;
         caixa.addEventListener("change", () => {
           Sync.marcar(localStorage, entry.id, caixa.checked);
           if (caixa.checked) {
-            Sync.tirarRetirada(localStorage, entry.id);
+            Sync.tirarRetirada(localStorage, entry.id, posicao && posicao.empresa_id);
             Sync.enfileirar(localStorage, [entry.id]);
           } else {
-            Sync.enfileirarRetirada(localStorage, entry.id);
+            Sync.enfileirarRetirada(localStorage, entry.id, posicao && posicao.empresa_id);
           }
           enviarFila();
         });
@@ -21973,43 +21999,69 @@ ${suffix}`;
     try {
       const aparelhoOk = await abrirAparelho(supabase, false);
       if (!aparelhoOk) return;
-      const entries = lerLancamentos();
       const pendentes = Sync.fila(localStorage);
       let enviados = 0;
+      let falhouEnvio = false;
+      let naoSincronizado = false;
       for (const id of pendentes) {
+        const entries = lerLancamentos();
         const entry = entries.find((item) => item.id === id);
         if (!entry || !Sync.escolhas(localStorage)[id] || Sync.retiradas(localStorage).indexOf(id) >= 0) {
           Sync.tirarDaFila(localStorage, id);
           continue;
         }
+        const marca = entry.updatedAt || 0;
         const ficha = Sync.fichaEnvio(entry);
-        await rpc(supabase, "gestao_enviar_carro", {
-          p_empresa: posicao.empresa_id,
-          p_dispositivo: Sync.aparelho(localStorage),
-          p_origem: ficha.origem,
-          p_os: ficha.os,
-          p_veiculo: ficha.veiculo,
-          p_setor: ficha.setor,
-          p_situacao: ficha.situacao,
-          p_data_inicio: ficha.dataInicio,
-          p_hora_inicio: ficha.horaInicio,
-          p_data_termino: ficha.dataTermino,
-          p_hora_termino: ficha.horaTermino,
-          p_pausas: ficha.pausas
-        });
-        Sync.tirarDaFila(localStorage, id);
-        enviados += 1;
-      }
-      const retiradas = Sync.retiradas(localStorage);
-      let retirados = 0;
-      for (const id of retiradas) {
         try {
-          await rpc(supabase, "gestao_retirar_carro", {
+          const resposta = await rpc(supabase, "gestao_enviar_carro", {
             p_empresa: posicao.empresa_id,
             p_dispositivo: Sync.aparelho(localStorage),
-            p_origem: id
+            p_origem: ficha.origem,
+            p_os: ficha.os,
+            p_veiculo: ficha.veiculo,
+            p_setor: ficha.setor,
+            p_situacao: ficha.situacao,
+            p_data_inicio: ficha.dataInicio,
+            p_hora_inicio: ficha.horaInicio,
+            p_data_termino: ficha.dataTermino,
+            p_hora_termino: ficha.horaTermino,
+            p_pausas: ficha.pausas
           });
-          Sync.tirarRetirada(localStorage, id);
+          if (resposta && (resposta.pulou === true || resposta.status === "encerrado")) {
+            naoSincronizado = true;
+            continue;
+          }
+          const atual = lerLancamentos().find((item) => item.id === id);
+          if (atual && (atual.updatedAt || 0) !== marca) {
+            filaPendente = true;
+            continue;
+          }
+          Sync.tirarDaFila(localStorage, id);
+          enviados += 1;
+        } catch (erro) {
+          const msg = String(erro && (erro.message || erro.code) || "").toLowerCase();
+          if (msg.indexOf("ficha_encerrada") >= 0) {
+            naoSincronizado = true;
+            continue;
+          }
+          falhouEnvio = true;
+        }
+      }
+      const retiradas = Sync.retiradasDetalhe(localStorage);
+      let retirados = 0;
+      for (const item of retiradas) {
+        if (item.empresa && posicao.empresa_id && item.empresa !== posicao.empresa_id) continue;
+        try {
+          const resposta = await rpc(supabase, "gestao_retirar_carro", {
+            p_empresa: item.empresa || posicao.empresa_id,
+            p_dispositivo: Sync.aparelho(localStorage),
+            p_origem: item.id
+          });
+          if (resposta && resposta.motivo === "historico") {
+            naoSincronizado = true;
+            continue;
+          }
+          Sync.tirarRetirada(localStorage, item.id, item.empresa || posicao.empresa_id);
           retirados += 1;
         } catch (erro) {
           const msg = String(erro && (erro.message || erro.code) || "").toLowerCase();
@@ -22017,10 +22069,12 @@ ${suffix}`;
             texto("gestao-status", "O carro saiu deste aparelho. A Gest\xE3o s\xF3 some depois que o banco novo for aplicado. A fila tenta de novo.");
             return;
           }
-          throw erro;
+          falhouEnvio = true;
         }
       }
-      if (enviados && retirados) texto("gestao-status", enviados + (enviados === 1 ? " carro enviado" : " carros enviados") + " e " + retirados + (retirados === 1 ? " retirado" : " retirados") + " da Gest\xE3o.");
+      if (naoSincronizado) texto("gestao-status", "Alguns carros n\xE3o foram sincronizados com a Gest\xE3o. A fila tenta de novo.");
+      else if (falhouEnvio) texto("gestao-status", "Parte do envio n\xE3o saiu agora. A fila guarda o que faltou para tentar de novo.");
+      else if (enviados && retirados) texto("gestao-status", enviados + (enviados === 1 ? " carro enviado" : " carros enviados") + " e " + retirados + (retirados === 1 ? " retirado" : " retirados") + " da Gest\xE3o.");
       else if (enviados) texto("gestao-status", enviados === 1 ? "1 carro enviado." : enviados + " carros enviados.");
       else if (retirados) texto("gestao-status", retirados === 1 ? "1 carro retirado da Gest\xE3o." : retirados + " carros retirados da Gest\xE3o.");
       else if (!Sync.fila(localStorage).length && !Sync.retiradas(localStorage).length) {
@@ -22159,7 +22213,7 @@ ${suffix}`;
       const id = ev && ev.detail && ev.detail.id;
       if (!id) return;
       Sync.marcar(localStorage, id, false);
-      Sync.enfileirarRetirada(localStorage, id);
+      Sync.enfileirarRetirada(localStorage, id, posicao && posicao.empresa_id);
       enviarFila();
     });
     if ($("btn-criar-conta")) $("btn-criar-conta").addEventListener("click", () => entrarEmail("criar"));

@@ -130,11 +130,17 @@ test('retirada explícita entra na fila e não mexe em folhazero_v1', () => {
   const storage = memoria({ folhazero_v1: '{"version":2,"entries":[{"id":"c1"}]}' });
   const bruto = storage.getItem('folhazero_v1');
   sync.marcar(storage, 'c1', false);
-  sync.enfileirarRetirada(storage, 'c1');
+  sync.enfileirarRetirada(storage, 'c1', 'emp-a');
   assert.deepEqual(sync.retiradas(storage), ['c1']);
+  assert.deepEqual(sync.retiradasDetalhe(storage), [{ id: 'c1', empresa: 'emp-a' }]);
   assert.deepEqual(sync.fila(storage), []);
-  sync.tirarRetirada(storage, 'c1');
+  sync.tirarRetirada(storage, 'c1', 'emp-b');
+  assert.deepEqual(sync.retiradas(storage), ['c1']);
+  sync.tirarRetirada(storage, 'c1', 'emp-a');
   assert.deepEqual(sync.retiradas(storage), []);
+  storage.setItem('folhazero_gestao_retiradas', '["c-legado"]');
+  assert.deepEqual(sync.retiradas(storage), ['c-legado']);
+  assert.deepEqual(sync.retiradasDetalhe(storage), [{ id: 'c-legado', empresa: '' }]);
   assert.equal(storage.getItem('folhazero_v1'), bruto);
 });
 
@@ -210,6 +216,14 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(painel.includes('Arquivar a empresa'), true);
   assert.equal(pagina.includes('Em andamento e 90 dias'), true);
   assert.equal(conta.includes('filaPendente'), true);
+  assert.equal(conta.includes('falhouEnvio'), true);
+  assert.equal(conta.includes('ficha_encerrada'), true);
+  assert.equal(conta.includes('Alguns carros não foram sincronizados'), true);
+  assert.equal(conta.includes('filaPendente = true'), true);
+  assert.equal(conta.includes('retiradasDetalhe'), true);
+  assert.equal(conta.includes("posicao.status === 'pendente_consentimento' && posicao.empresa_status === 'arquivada'"), true);
+  assert.equal(painel.includes("tipo === 'entrada'"), true);
+  assert.equal(painel.includes('Não foi possível criar o convite agora.'), true);
   assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
   assert.equal(sw.includes("const CACHE = 'folha-zero-v29'"), true);
