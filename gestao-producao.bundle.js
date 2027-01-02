@@ -770,7 +770,7 @@
             const grupo = agruparSetor(carro.setor);
             if (!setores[grupo]) setores[grupo] = vazioSetor(grupo);
             const box = setores[grupo];
-            const aberto = !carro.dataTermino && carro.situacao !== "Finalizado";
+            const aberto = !carro.dataTermino && carro.situacao !== "Finalizado" && (bruto.status || carro.status || "ativo") === "ativo";
             const util = tempoUtil(carro, agora);
             const equipe = bruto.equipeId || bruto.equipe_id || "sem equipe";
             const email = bruto.prestadorEmail || bruto.prestador_email || "";
@@ -1042,7 +1042,7 @@
         function carroAberto(carro) {
           const item = carro || {};
           const termino = item.dataTermino || item.data_termino || "";
-          return !termino && item.situacao !== "Finalizado";
+          return !termino && item.situacao !== "Finalizado" && (item.status || "ativo") === "ativo";
         }
         function noRecorte(carro, periodo, agora) {
           if (!periodo || periodo === "tudo") return true;
@@ -22760,6 +22760,7 @@ ${suffix}`;
       desenhar();
     }));
   }
+  var slaAberto = "";
   function blocoSla(item) {
     const bloco = document.createElement("article");
     bloco.className = "ux-sla-card";
@@ -22768,7 +22769,7 @@ ${suffix}`;
     rotulo.textContent = item.setor;
     bloco.appendChild(rotulo);
     const origem = item.manual ? "ajuste manual" : item.usouMedia ? "m\xE9dia dos \xFAltimos carros" : "padr\xE3o de 8 horas";
-    bloco.appendChild(paragrafo("Prazo em uso: " + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + " (" + origem + ")." + (item.mediaRealMin != null ? " M\xE9dia: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + " com " + (item.amostra || 0) + " carro(s)." : "")));
+    bloco.appendChild(paragrafo("Prazo em uso: " + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + " (" + origem + ")."));
     const nums = document.createElement("div");
     nums.className = "ux-sla-nums";
     [["Dentro", item.dentro], ["Perto", item.perto], ["Fora", item.atrasado]].forEach((par) => {
@@ -22777,6 +22778,16 @@ ${suffix}`;
       nums.appendChild(seloNum);
     });
     bloco.appendChild(nums);
+    const ajuste = document.createElement("details");
+    ajuste.open = slaAberto === item.setor;
+    ajuste.addEventListener("toggle", () => {
+      if (ajuste.open) slaAberto = item.setor;
+      else if (slaAberto === item.setor) slaAberto = "";
+    });
+    const resumo = document.createElement("summary");
+    resumo.textContent = "Ajustar prazo de " + item.setor;
+    ajuste.appendChild(resumo);
+    ajuste.appendChild(paragrafo("O prazo usa a m\xE9dia dos \xFAltimos carros finalizados. Sem carros, vale 8 horas. Salvar horas e minutos passa a valer no lugar da m\xE9dia." + (item.mediaRealMin != null ? " M\xE9dia atual: " + GestoesLogica().fmtDuracao(item.mediaRealMin) + " com " + (item.amostra || 0) + " carro(s)." : "")));
     const campos = document.createElement("div");
     campos.className = "ux-par";
     const horas = document.createElement("input");
@@ -22798,7 +22809,7 @@ ${suffix}`;
     lm.appendChild(minutos);
     campos.appendChild(lh);
     campos.appendChild(lm);
-    bloco.appendChild(campos);
+    ajuste.appendChild(campos);
     const acoes = document.createElement("div");
     acoes.className = "ux-acoes";
     if (item.mediaRealMin != null) {
@@ -22809,7 +22820,8 @@ ${suffix}`;
       }));
     }
     acoes.appendChild(botao("Salvar " + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
-    bloco.appendChild(acoes);
+    ajuste.appendChild(acoes);
+    bloco.appendChild(ajuste);
     return bloco;
   }
   function tabelaSimples(colunas, linhas, aoClicar) {
@@ -23577,6 +23589,7 @@ ${suffix}`;
     });
   });
   $("btn-sair-topo").addEventListener("click", sair);
+  if ($("btn-sair-menu")) $("btn-sair-menu").addEventListener("click", sair);
   $("btn-sair-demo").addEventListener("click", () => {
     estado.demonstracao = false;
     estado.papel = "";
@@ -23852,18 +23865,22 @@ ${suffix}`;
       ev.preventDefault();
       pedido = ev;
       if (botao2) botao2.classList.remove("hidden");
+      if ($("btn-instalar-menu")) $("btn-instalar-menu").classList.remove("hidden");
     });
-    if (botao2) botao2.addEventListener("click", async () => {
+    async function instalarGestao() {
       if (!pedido) return;
-      botao2.disabled = true;
+      if (botao2) botao2.disabled = true;
       try {
         await pedido.prompt();
       } catch (_) {
       }
       pedido = null;
-      botao2.classList.add("hidden");
-      botao2.disabled = false;
-    });
+      if (botao2) botao2.classList.add("hidden");
+      if ($("btn-instalar-menu")) $("btn-instalar-menu").classList.add("hidden");
+      if (botao2) botao2.disabled = false;
+    }
+    if (botao2) botao2.addEventListener("click", instalarGestao);
+    if ($("btn-instalar-menu")) $("btn-instalar-menu").addEventListener("click", instalarGestao);
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
       navigator.serviceWorker.register("sw.js").catch(() => {
       });

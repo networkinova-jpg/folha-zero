@@ -119,20 +119,24 @@ begin
   ) then
     raise exception 'gestor trocado sem aprovacao';
   end if;
+  perform public.painel_situacao_empresa('a2000000-0000-4000-8000-000000000001', 'suspenso');
   perform public.painel_arquivar_empresa('a2000000-0000-4000-8000-000000000001');
   if not exists (
     select 1 from jsonb_array_elements(public.painel_listar_empresas()) e
-    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001' and e ->> 'status' = 'arquivada'
+    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001'
+      and e ->> 'status' = 'arquivada'
+      and e ->> 'status_antes_arquivo' = 'suspenso'
   ) then
     raise exception 'nao arquivou';
   end if;
   perform public.painel_restaurar_empresa('a2000000-0000-4000-8000-000000000001');
   if not exists (
     select 1 from jsonb_array_elements(public.painel_listar_empresas()) e
-    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001' and e ->> 'status' = 'ativo'
+    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001' and e ->> 'status' = 'suspenso'
   ) then
-    raise exception 'nao restaurou';
+    raise exception 'nao restaurou o estado anterior';
   end if;
+  perform public.painel_situacao_empresa('a2000000-0000-4000-8000-000000000001', 'ativo');
 end $$;
 reset role;
 

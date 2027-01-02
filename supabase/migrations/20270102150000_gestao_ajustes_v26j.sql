@@ -264,6 +264,39 @@ alter table public.painel_empresas
   add constraint painel_empresas_status_arquivada
   check (status in ('ativo', 'suspenso', 'revogado', 'arquivada'));
 
+alter table public.painel_empresas add column if not exists status_antes_arquivo text;
+
+create or replace function private.painel_listar_empresas()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.painel_exigir_dono();
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', e.id,
+      'nome', e.nome,
+      'gerente_email', e.gerente_email,
+      'status', e.status,
+      'status_antes_arquivo', e.status_antes_arquivo,
+      'licenca_validade', l.validade,
+      'licenca_status', l.status
+    ) order by e.nome)
+    from public.painel_empresas e
+    left join lateral (
+      select validade, status from public.painel_licencas
+      where empresa_id = e.id
+      order by validade desc
+      limit 1
+    ) l on true
+    where private.painel_nome_empresa(e.nome) <> 'inova blindagem'
+  ), '[]'::jsonb);
+end;
+$$;
+
 create or replace function private.gestao_sou_gerente(p_empresa uuid)
 returns boolean
 language sql
@@ -391,7 +424,8 @@ as $$
 begin
   perform private.painel_exigir_dono();
   update public.painel_empresas
-  set status = 'arquivada'
+  set status_antes_arquivo = status,
+      status = 'arquivada'
   where id = p_empresa
     and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem'
     and status is distinct from 'arquivada';
@@ -411,14 +445,21 @@ as $$
 begin
   perform private.painel_exigir_dono();
   update public.painel_empresas
-  set status = 'ativo'
+  set status = case
+        when status_antes_arquivo in ('ativo', 'suspenso', 'revogado') then status_antes_arquivo
+        else 'ativo'
+      end,
+      status_antes_arquivo = null
   where id = p_empresa
     and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem'
     and status = 'arquivada';
   if not found then
     raise exception 'empresa_ausente' using errcode = '23514';
   end if;
-  return jsonb_build_object('ok', true, 'status', 'ativo');
+  return jsonb_build_object(
+    'ok', true,
+    'status', (select e.status from public.painel_empresas e where e.id = p_empresa)
+  );
 end;
 $$;
 

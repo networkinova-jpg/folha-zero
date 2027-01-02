@@ -117,7 +117,7 @@
   function carroAberto(carro) {
     const item = carro || {};
     const termino = item.dataTermino || item.data_termino || '';
-    return !termino && item.situacao !== 'Finalizado';
+    return !termino && item.situacao !== 'Finalizado' && (item.status || 'ativo') === 'ativo';
   }
 
   function noRecorte(carro, periodo, agora) {
