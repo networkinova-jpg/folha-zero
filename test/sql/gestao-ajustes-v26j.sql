@@ -521,3 +521,240 @@ when others then
   if sqlerrm like 'ataque passou:%' then raise; end if;
 end $$;
 reset role;
+
+insert into auth.users (id, email, email_confirmed_at)
+values
+  ('a1000000-0000-4000-8000-000000000031', 'gestor.volta.a@example.invalid', now()),
+  ('a1000000-0000-4000-8000-000000000032', 'gestor.volta.b@example.invalid', now()),
+  ('a1000000-0000-4000-8000-000000000033', 'prest.volta@example.invalid', now())
+on conflict (id) do update set email = excluded.email, email_confirmed_at = excluded.email_confirmed_at;
+
+insert into public.painel_empresas (id, nome, gerente_email, gerente_user_id, status)
+values
+  ('a2000000-0000-4000-8000-000000000031', 'Oficina Volta A', 'gestor.volta.a@example.invalid', 'a1000000-0000-4000-8000-000000000031', 'ativo'),
+  ('a2000000-0000-4000-8000-000000000032', 'Oficina Volta B', 'gestor.volta.b@example.invalid', 'a1000000-0000-4000-8000-000000000032', 'ativo')
+on conflict (id) do nothing;
+
+insert into public.painel_licencas (empresa_id, inicio, validade, status)
+values
+  ('a2000000-0000-4000-8000-000000000031', current_date, current_date + 30, 'ativa'),
+  ('a2000000-0000-4000-8000-000000000032', current_date, current_date + 30, 'ativa');
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000031', 'prest.volta@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.volta.a', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+declare vinculo uuid;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.volta.a')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Volta A', true);
+  perform public.gestao_dispositivo_abrir('aparelho-volta', 'teste');
+  perform public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-volta',
+    'OS-VOLTA', 'Carro volta', 'Tapeçaria', 'Em processo',
+    current_date, '08:00', null, null,
+    '[{"motivo":"Faltando peça","outro":false,"inicio":"2027-01-02T09:00","fim":null}]'::jsonb
+  );
+  perform set_config('gestao.vinculo.volta.a', vinculo::text, false);
+  perform public.gestao_revogar_vinculo(vinculo);
+end $$;
+reset role;
+
+do $$
+declare
+  sit text;
+  os text;
+begin
+  select status, gestao_carros.os into sit, os
+  from public.gestao_carros
+  where origem_id = 'origem-volta' and empresa_id = 'a2000000-0000-4000-8000-000000000031';
+  if sit is distinct from 'encerrado' or os is distinct from 'OS-VOLTA' then
+    raise exception 'historico nao congelou % %', sit, os;
+  end if;
+end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+begin
+  begin
+    perform public.gestao_enviar_carro(
+      'a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-volta',
+      'OS-MUDOU', 'Carro volta', 'Tapeçaria', 'Em processo',
+      current_date, '08:00', null, null, '[]'::jsonb
+    );
+    raise exception 'ataque passou: enviou sem consentimento';
+  exception when others then
+    if sqlerrm like 'ataque passou:%' then raise; end if;
+    if sqlerrm not like '%sem_consentimento%' then raise exception 'envio revogado: %', sqlerrm; end if;
+  end;
+end $$;
+reset role;
+
+do $$
+declare os text;
+begin
+  select gestao_carros.os into os
+  from public.gestao_carros
+  where origem_id = 'origem-volta' and empresa_id = 'a2000000-0000-4000-8000-000000000031';
+  if os is distinct from 'OS-VOLTA' then raise exception 'historico mudou depois da revogacao %', os; end if;
+end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000031', 'prest.volta@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.volta.a2', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+declare
+  vinculo uuid;
+  enviado jsonb;
+  retirado jsonb;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.volta.a2')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Volta A', true);
+  enviado := public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-volta',
+    'OS-VOLTA-2', 'Carro volta', 'Vidro', 'Em processo',
+    current_date, '09:00', null, null,
+    '[{"motivo":"Aguardando aprovação","outro":true,"inicio":"2027-01-02T10:00","fim":null}]'::jsonb
+  );
+  if enviado ->> 'status' is distinct from 'ativo' or enviado ->> 'pulou' = 'true' then
+    raise exception 'nao reabriu a ficha %', enviado;
+  end if;
+  retirado := public.gestao_retirar_carro('a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-volta');
+  if retirado ->> 'retirou' is distinct from 'true' then
+    raise exception 'nao retirou depois do novo consentimento %', retirado;
+  end if;
+  perform public.gestao_revogar_vinculo(vinculo);
+end $$;
+reset role;
+
+do $$
+declare
+  n integer;
+  os text;
+  setor text;
+  sit text;
+  pausa text;
+begin
+  select count(*) into n from public.gestao_carros
+  where origem_id = 'origem-volta' and empresa_id = 'a2000000-0000-4000-8000-000000000031';
+  if n <> 0 then raise exception 'retirada nao apagou a ficha reaberta %', n; end if;
+end $$;
+
+-- A para B e de volta para A, com o mesmo carro já enviado.
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000031', 'prest.volta@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.volta.a3', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+declare vinculo uuid;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.volta.a3')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Volta A', true);
+  perform public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-aba',
+    'OS-ABA', 'Carro aba', 'Tapeçaria', 'Em processo',
+    current_date, '08:00', null, null, '[]'::jsonb
+  );
+  perform public.gestao_revogar_vinculo(vinculo);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000032', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000032', 'prest.volta@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.volta.b', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+declare vinculo uuid;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.volta.b')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Volta B', true);
+  perform public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000032', 'aparelho-volta', 'origem-aba',
+    'OS-ABA-B', 'Carro aba', 'Vidro', 'Em processo',
+    current_date, '08:00', null, null, '[]'::jsonb
+  );
+  perform public.gestao_revogar_vinculo(vinculo);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000031', false);
+do $$
+declare codigo text;
+begin
+  codigo := public.gestao_criar_convite('a2000000-0000-4000-8000-000000000031', 'prest.volta@example.invalid', null) ->> 'codigo';
+  perform set_config('gestao.codigo.volta.a4', codigo, false);
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000033', false);
+do $$
+declare vinculo uuid;
+begin
+  vinculo := (public.gestao_aceitar_convite(current_setting('gestao.codigo.volta.a4')) ->> 'vinculo')::uuid;
+  perform public.gestao_consentir(vinculo, 'Concordo em compartilhar com Oficina Volta A', true);
+  perform public.gestao_enviar_carro(
+    'a2000000-0000-4000-8000-000000000031', 'aparelho-volta', 'origem-aba',
+    'OS-ABA-2', 'Carro aba', 'Montagem', 'Em processo',
+    current_date, '11:00', null, null, '[]'::jsonb
+  );
+end $$;
+reset role;
+
+do $$
+declare
+  os_a text;
+  setor_a text;
+  sit_a text;
+  os_b text;
+  sit_b text;
+begin
+  select gestao_carros.os, setor, status into os_a, setor_a, sit_a
+  from public.gestao_carros
+  where origem_id = 'origem-aba' and empresa_id = 'a2000000-0000-4000-8000-000000000031';
+  select gestao_carros.os, status into os_b, sit_b
+  from public.gestao_carros
+  where origem_id = 'origem-aba' and empresa_id = 'a2000000-0000-4000-8000-000000000032';
+  if os_a is distinct from 'OS-ABA-2' or setor_a is distinct from 'Montagem' or sit_a is distinct from 'ativo' then
+    raise exception 'volta para A nao atualizou % % %', os_a, setor_a, sit_a;
+  end if;
+  if os_b is distinct from 'OS-ABA-B' or sit_b is distinct from 'encerrado' then
+    raise exception 'historico de B mudou % %', os_b, sit_b;
+  end if;
+end $$;

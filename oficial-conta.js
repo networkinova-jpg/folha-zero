@@ -290,10 +290,10 @@ function desenharGestao() {
       caixa.addEventListener('change', () => {
         Sync.marcar(localStorage, entry.id, caixa.checked);
         if (caixa.checked) {
-          Sync.tirarRetirada(localStorage, entry.id);
+          Sync.tirarRetirada(localStorage, entry.id, posicao && posicao.empresa_id);
           Sync.enfileirar(localStorage, [entry.id]);
         } else {
-          Sync.enfileirarRetirada(localStorage, entry.id);
+          Sync.enfileirarRetirada(localStorage, entry.id, posicao && posicao.empresa_id);
         }
         enviarFila();
       });
@@ -420,16 +420,18 @@ async function enviarFila() {
   try {
     const aparelhoOk = await abrirAparelho(supabase, false);
     if (!aparelhoOk) return;
-    const entries = lerLancamentos();
     const pendentes = Sync.fila(localStorage);
     let enviados = 0;
     let falhouEnvio = false;
+    let naoSincronizado = false;
     for (const id of pendentes) {
+      const entries = lerLancamentos();
       const entry = entries.find((item) => item.id === id);
       if (!entry || !Sync.escolhas(localStorage)[id] || Sync.retiradas(localStorage).indexOf(id) >= 0) { Sync.tirarDaFila(localStorage, id); continue; }
+      const marca = entry.updatedAt || 0;
       const ficha = Sync.fichaEnvio(entry);
       try {
-        await rpc(supabase, 'gestao_enviar_carro', {
+        const resposta = await rpc(supabase, 'gestao_enviar_carro', {
           p_empresa: posicao.empresa_id,
           p_dispositivo: Sync.aparelho(localStorage),
           p_origem: ficha.origem,
@@ -443,27 +445,41 @@ async function enviarFila() {
           p_hora_termino: ficha.horaTermino,
           p_pausas: ficha.pausas
         });
+        if (resposta && (resposta.pulou === true || resposta.status === 'encerrado')) {
+          naoSincronizado = true;
+          continue;
+        }
+        const atual = lerLancamentos().find((item) => item.id === id);
+        if (atual && (atual.updatedAt || 0) !== marca) {
+          filaPendente = true;
+          continue;
+        }
         Sync.tirarDaFila(localStorage, id);
         enviados += 1;
       } catch (erro) {
         const msg = String(erro && (erro.message || erro.code) || '').toLowerCase();
         if (msg.indexOf('ficha_encerrada') >= 0) {
-          Sync.tirarDaFila(localStorage, id);
+          naoSincronizado = true;
           continue;
         }
         falhouEnvio = true;
       }
     }
-    const retiradas = Sync.retiradas(localStorage);
+    const retiradas = Sync.retiradasDetalhe(localStorage);
     let retirados = 0;
-    for (const id of retiradas) {
+    for (const item of retiradas) {
+      if (item.empresa && posicao.empresa_id && item.empresa !== posicao.empresa_id) continue;
       try {
-        await rpc(supabase, 'gestao_retirar_carro', {
-          p_empresa: posicao.empresa_id,
+        const resposta = await rpc(supabase, 'gestao_retirar_carro', {
+          p_empresa: item.empresa || posicao.empresa_id,
           p_dispositivo: Sync.aparelho(localStorage),
-          p_origem: id
+          p_origem: item.id
         });
-        Sync.tirarRetirada(localStorage, id);
+        if (resposta && resposta.motivo === 'historico') {
+          naoSincronizado = true;
+          continue;
+        }
+        Sync.tirarRetirada(localStorage, item.id, item.empresa || posicao.empresa_id);
         retirados += 1;
       } catch (erro) {
         const msg = String(erro && (erro.message || erro.code) || '').toLowerCase();
@@ -474,7 +490,8 @@ async function enviarFila() {
         falhouEnvio = true;
       }
     }
-    if (falhouEnvio) texto('gestao-status', 'Parte do envio não saiu agora. A fila guarda o que faltou para tentar de novo.');
+    if (naoSincronizado) texto('gestao-status', 'Alguns carros não foram sincronizados com a Gestão. A fila tenta de novo.');
+    else if (falhouEnvio) texto('gestao-status', 'Parte do envio não saiu agora. A fila guarda o que faltou para tentar de novo.');
     else if (enviados && retirados) texto('gestao-status', enviados + (enviados === 1 ? ' carro enviado' : ' carros enviados') + ' e ' + retirados + (retirados === 1 ? ' retirado' : ' retirados') + ' da Gestão.');
     else if (enviados) texto('gestao-status', enviados === 1 ? '1 carro enviado.' : enviados + ' carros enviados.');
     else if (retirados) texto('gestao-status', retirados === 1 ? '1 carro retirado da Gestão.' : retirados + ' carros retirados da Gestão.');
@@ -627,7 +644,7 @@ async function iniciar() {
     const id = ev && ev.detail && ev.detail.id;
     if (!id) return;
     Sync.marcar(localStorage, id, false);
-    Sync.enfileirarRetirada(localStorage, id);
+    Sync.enfileirarRetirada(localStorage, id, posicao && posicao.empresa_id);
     enviarFila();
   });
   if ($('btn-criar-conta')) $('btn-criar-conta').addEventListener('click', () => entrarEmail('criar'));

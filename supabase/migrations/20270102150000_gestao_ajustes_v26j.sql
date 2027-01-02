@@ -3,6 +3,9 @@
 -- Não apaga lançamentos, copias_conta, empresas, convites nem fichas já gravadas.
 -- Não altera políticas abertas: as tabelas continuam com RLS e sem GRANT para anon/authenticated.
 -- Funções novas: private SECURITY DEFINER com search_path vazio; public SECURITY INVOKER.
+-- Não reabre ficha encerrada sozinha: isso só acontece depois de um consentimento novo.
+
+begin;
 
 -- Nome visível do prestador: conta do painel, metadados do Google, ou o e-mail.
 create or replace function private.gestao_nome_visivel(p_user uuid)
@@ -232,11 +235,11 @@ begin
   if not found then
     return jsonb_build_object('ok', true, 'retirou', false, 'motivo', 'ausente');
   end if;
-  if sit is distinct from 'ativo' then
-    return jsonb_build_object('ok', true, 'retirou', false, 'motivo', 'historico');
-  end if;
   delete from public.gestao_pausas where carro_id = carro;
-  delete from public.gestao_carros where id = carro and prestador_user_id = uid and status = 'ativo';
+  delete from public.gestao_carros
+  where id = carro
+    and prestador_user_id = uid
+    and empresa_id = p_empresa;
   return jsonb_build_object('ok', true, 'retirou', true);
 end;
 $$;
@@ -1069,9 +1072,6 @@ begin
   where empresa_id = p_empresa
     and prestador_user_id = uid
     and origem_id = pg_catalog.btrim(p_origem);
-  if found and sit = 'encerrado' then
-    return jsonb_build_object('ok', true, 'carro', carro, 'status', 'encerrado', 'pulou', true);
-  end if;
   if found then
     update public.gestao_carros
     set os = pg_catalog.btrim(p_os),
@@ -1083,6 +1083,7 @@ begin
         data_termino = p_data_termino,
         hora_termino = nullif(pg_catalog.btrim(coalesce(p_hora_termino, '')), ''),
         equipe_id = vinculo.equipe_id,
+        status = 'ativo',
         atualizado_em = now()
     where id = carro
       and empresa_id = p_empresa
@@ -1174,3 +1175,5 @@ grant execute on function private.gestao_aceitar_convite(text) to authenticated;
 grant execute on function private.gestao_consentir(uuid, text, boolean) to authenticated;
 
 notify pgrst, 'reload schema';
+
+commit;
