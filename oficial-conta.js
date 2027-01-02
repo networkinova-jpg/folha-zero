@@ -250,6 +250,16 @@ function desenharGestao() {
   if (pendente) {
     const equipe = (convite && convite.equipe_nome) || (posicao && posicao.equipe_nome) || 'da empresa';
     const empresa = (convite && convite.empresa_nome) || (posicao && posicao.empresa_nome) || 'a empresa';
+    if (posicao && posicao.empresa_status === 'arquivada') {
+      funil.innerHTML = '<p>A empresa ' + esc(empresa) + ' foi arquivada antes do consentimento. Toque em Sair desta empresa para poder entrar em outra. Nada é apagado neste celular.</p>';
+      if (mais) mais.classList.remove('hidden');
+      if ($('btn-gestao-revogar')) {
+        $('btn-gestao-revogar').classList.remove('hidden');
+        $('btn-gestao-revogar').textContent = 'Sair desta empresa';
+      }
+      texto('gestao-status', '');
+      return;
+    }
     funil.innerHTML = '<p>Você foi convidado para participar da equipe ' + esc(equipe) + ' da empresa ' + esc(empresa) + '.</p>'
       + termosHtml()
       + '<button type="button" class="btn primary" id="btn-gestao-aceitar-termos">Aceito e concordo com os termos</button>';
@@ -260,9 +270,13 @@ function desenharGestao() {
   }
   if (posicao && posicao.papel === 'prestador' && posicao.status === 'ativo') {
     const equipe = posicao.equipe_nome || 'sua equipe';
-    funil.innerHTML = '<p>Equipe atual: ' + esc(equipe) + ' da empresa ' + esc(posicao.empresa_nome || '') + '.</p>';
+    const arquivada = posicao.empresa_status === 'arquivada';
+    funil.innerHTML = arquivada
+      ? '<p>A empresa ' + esc(posicao.empresa_nome || '') + ' foi arquivada. O histórico continua guardado. Toque em Sair desta empresa para poder entrar em outra. Nada é apagado neste celular.</p>'
+      : '<p>Equipe atual: ' + esc(equipe) + ' da empresa ' + esc(posicao.empresa_nome || '') + '.</p>';
     if (mais) mais.classList.remove('hidden');
     ['btn-gestao-aparelho', 'btn-gestao-revogar'].forEach((id) => { if ($(id)) $(id).classList.remove('hidden'); });
+    if ($('btn-gestao-revogar')) $('btn-gestao-revogar').textContent = arquivada ? 'Sair desta empresa' : 'Revogar consentimento';
     if ($('btn-gestao-aceitar')) $('btn-gestao-aceitar').classList.add('hidden');
     if ($('gestao-codigo') && $('gestao-codigo').parentElement) $('gestao-codigo').parentElement.classList.add('hidden');
     Sync.compartilharNovos(localStorage, lerLancamentos());
@@ -359,7 +373,9 @@ async function revogar() {
   if (!supabase || !posicao || !posicao.vinculo) return;
   try {
     await rpc(supabase, 'gestao_revogar_vinculo', { p_vinculo: posicao.vinculo });
-    texto('gestao-status', 'Vínculo encerrado. Nada foi apagado neste celular.');
+    texto('gestao-status', posicao.empresa_status === 'arquivada'
+      ? 'Você saiu da empresa arquivada. Nada foi apagado neste celular. Agora dá para aceitar outro convite.'
+      : 'Vínculo encerrado. Nada foi apagado neste celular.');
     await carregarPosicao(supabase);
   } catch (_) {
     texto('gestao-status', 'Não foi possível revogar agora. Os lançamentos continuam neste aparelho.');

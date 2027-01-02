@@ -180,7 +180,7 @@ function avisar(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 5000);
 }
 
 function pintarGerente() {
@@ -284,7 +284,7 @@ function pintarGerente() {
   const convites = limpar('lista-convites');
   const painelConvites = painel.convites || [];
   if (dados.listasIndisponiveis) convites.appendChild(paragrafo('Não foi possível carregar os convites agora. Atualize a página para tentar de novo.'));
-  else if (!painelConvites.length) convites.appendChild(paragrafo('Nenhum convite pendente. Gere um código e envie ao prestador.'));
+  else if (!painelConvites.length) convites.appendChild(paragrafo('Nenhum convite pendente. Convide o prestador pelo e-mail da conta dele.'));
   painelConvites.forEach((convite) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-item';

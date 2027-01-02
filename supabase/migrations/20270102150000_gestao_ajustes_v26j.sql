@@ -324,6 +324,7 @@ declare
   uid uuid;
   empresa uuid;
   empresa_nome text;
+  empresa_status text;
   ativas integer;
   linha public.gestao_vinculos%rowtype;
 begin
@@ -356,11 +357,13 @@ begin
     limit 1;
   end if;
   if found then
-    select e.nome into empresa_nome from public.painel_empresas e where e.id = linha.empresa_id;
+    select e.nome, e.status into empresa_nome, empresa_status
+    from public.painel_empresas e where e.id = linha.empresa_id;
     return jsonb_build_object(
       'papel', 'prestador',
       'empresa_id', linha.empresa_id,
       'empresa_nome', empresa_nome,
+      'empresa_status', empresa_status,
       'vinculo', linha.id,
       'status', linha.status
     );
@@ -368,6 +371,28 @@ begin
   return jsonb_build_object('papel', 'nenhum');
 end;
 $$;
+
+create or replace function private.painel_encerrar_convites_gestor(p_empresa uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.painel_convites
+  set status = 'cancelado'
+  where empresa_id = p_empresa
+    and tipo = 'gerente'
+    and status = 'rascunho';
+  update public.painel_pedidos
+  set status = 'recusado'
+  where empresa_id = p_empresa
+    and tipo = 'empresa'
+    and status = 'pendente';
+end;
+$$;
+
+revoke all on function private.painel_encerrar_convites_gestor(uuid) from public, anon, authenticated;
 
 create or replace function private.painel_editar_empresa(p_empresa uuid, p_nome text, p_email text)
 returns jsonb
@@ -392,6 +417,9 @@ begin
   if not found then
     raise exception 'empresa_ausente' using errcode = '23514';
   end if;
+  if atual.status = 'arquivada' then
+    raise exception 'empresa_arquivada' using errcode = '23514';
+  end if;
   update public.painel_empresas
   set nome = nome_limpo
   where id = p_empresa;
@@ -399,6 +427,7 @@ begin
     if mail !~ '^[^@\s]+@[^@\s]+$' then
       raise exception 'convite_invalido' using errcode = '23514';
     end if;
+    perform private.painel_encerrar_convites_gestor(p_empresa);
     codigo := private.painel_codigo();
     insert into public.painel_convites (codigo, email, tipo, empresa_id, criado_por)
     values (codigo, mail, 'gerente', p_empresa, auth.uid());
@@ -432,6 +461,10 @@ begin
   if not found then
     raise exception 'empresa_ausente' using errcode = '23514';
   end if;
+  perform private.painel_encerrar_convites_gestor(p_empresa);
+  update public.gestao_convites
+  set status = 'cancelado'
+  where empresa_id = p_empresa and status = 'rascunho';
   return jsonb_build_object('ok', true, 'status', 'arquivada');
 end;
 $$;
@@ -442,24 +475,36 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  atual public.painel_empresas%rowtype;
+  volta text;
 begin
   perform private.painel_exigir_dono();
-  update public.painel_empresas
-  set status = case
-        when status_antes_arquivo in ('ativo', 'suspenso', 'revogado') then status_antes_arquivo
-        else 'ativo'
-      end,
-      status_antes_arquivo = null
+  select * into atual
+  from public.painel_empresas
   where id = p_empresa
     and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem'
     and status = 'arquivada';
   if not found then
     raise exception 'empresa_ausente' using errcode = '23514';
   end if;
-  return jsonb_build_object(
-    'ok', true,
-    'status', (select e.status from public.painel_empresas e where e.id = p_empresa)
-  );
+  volta := case
+    when atual.status_antes_arquivo in ('ativo', 'suspenso', 'revogado') then atual.status_antes_arquivo
+    else 'ativo'
+  end;
+  if volta = 'ativo' and atual.gerente_user_id is not null and exists (
+    select 1 from public.painel_empresas e
+    where e.gerente_user_id = atual.gerente_user_id
+      and e.id is distinct from p_empresa
+      and e.status = 'ativo'
+  ) then
+    raise exception 'gerente_varias_empresas' using errcode = '23514';
+  end if;
+  update public.painel_empresas
+  set status = volta,
+      status_antes_arquivo = null
+  where id = p_empresa;
+  return jsonb_build_object('ok', true, 'status', volta);
 end;
 $$;
 
@@ -571,5 +616,405 @@ grant execute on function public.painel_editar_convite(uuid, text) to authentica
 grant execute on function public.painel_cancelar_convite(uuid) to authenticated;
 grant execute on function public.painel_arquivar_empresa(uuid) to authenticated;
 grant execute on function public.painel_restaurar_empresa(uuid) to authenticated;
+
+create or replace function private.painel_resumo()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  pedidos integer;
+  avulsos integer;
+  empresas integer;
+  vencem integer;
+  pessoas_ativas integer;
+  carros integer;
+begin
+  perform private.painel_exigir_dono();
+  select count(*) into pedidos from public.painel_pedidos where status = 'pendente';
+  select count(*) into avulsos from public.painel_contas where tipo = 'avulso';
+  select count(*) into empresas from public.painel_empresas
+  where private.painel_nome_empresa(nome) <> 'inova blindagem'
+    and status is distinct from 'arquivada';
+  select count(*) into vencem from (
+    select fim as dia from public.painel_degustacoes
+    where status = 'ativa' and fim >= current_date and fim <= current_date + 7
+    union all
+    select validade from public.painel_licencas
+    where status = 'ativa' and validade >= current_date and validade <= current_date + 7
+  ) prazos;
+  select count(*) into pessoas_ativas
+  from auth.users u
+  where private.painel_usuario_ativo(u.id);
+  select coalesce(sum(
+    case
+      when pg_catalog.jsonb_typeof(documento -> 'entries') = 'array'
+        then pg_catalog.jsonb_array_length(documento -> 'entries')
+      else 0
+    end
+  ), 0)::integer into carros
+  from public.copias_conta;
+  return jsonb_build_object(
+    'pedidos', pedidos,
+    'avulsos', avulsos,
+    'empresas', empresas,
+    'vencem_7_dias', vencem,
+    'pessoas_ativas', pessoas_ativas,
+    'carros_lancados', carros
+  );
+end;
+$$;
+
+create or replace function private.painel_criar_convite(p_email text, p_tipo text, p_empresa uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  novo text;
+  mail text := lower(pg_catalog.btrim(coalesce(p_email, '')));
+  sit text;
+begin
+  perform private.painel_exigir_dono();
+  if p_tipo not in ('avulso', 'gerente') or mail !~ '^[^@\s]+@[^@\s]+$' then
+    raise exception 'convite_invalido' using errcode = '23514';
+  end if;
+  if p_tipo = 'gerente' and p_empresa is not null then
+    select status into sit from public.painel_empresas where id = p_empresa;
+    if sit is null then
+      raise exception 'empresa_ausente' using errcode = '23514';
+    end if;
+    if sit = 'arquivada' then
+      raise exception 'empresa_arquivada' using errcode = '23514';
+    end if;
+    perform private.painel_encerrar_convites_gestor(p_empresa);
+  end if;
+  novo := private.painel_codigo();
+  insert into public.painel_convites (codigo, email, tipo, empresa_id, criado_por)
+  values (novo, mail, p_tipo, p_empresa, auth.uid());
+  return jsonb_build_object('ok', true, 'codigo', novo, 'status', 'rascunho');
+end;
+$$;
+
+create or replace function private.painel_aceitar_convite(p_codigo text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  convite public.painel_convites%rowtype;
+  mail text := private.painel_email_sessao();
+  alvo text := lower(pg_catalog.btrim(coalesce(p_codigo, '')));
+  pedido uuid;
+  sit text;
+begin
+  if auth.uid() is null then
+    raise exception 'sessao_ausente' using errcode = '42501';
+  end if;
+  if mail is null then
+    raise exception 'sessao_sem_email' using errcode = '42501';
+  end if;
+  select * into convite
+  from public.painel_convites
+  where painel_convites.codigo = alvo
+  for update;
+  if not found or convite.status <> 'rascunho' then
+    raise exception 'convite_indisponivel' using errcode = '23514';
+  end if;
+  if convite.email <> mail then
+    raise exception 'email_diferente' using errcode = '42501';
+  end if;
+  if convite.empresa_id is not null then
+    select status into sit from public.painel_empresas where id = convite.empresa_id;
+    if sit = 'arquivada' then
+      raise exception 'empresa_arquivada' using errcode = '23514';
+    end if;
+  end if;
+  if exists (
+    select 1 from public.painel_pedidos
+    where user_id = auth.uid() and status = 'pendente'
+  ) then
+    raise exception 'pedido_pendente' using errcode = '23505';
+  end if;
+  update public.painel_convites
+  set status = 'aceito', aceito_por = auth.uid(), aceito_em = now()
+  where id = convite.id;
+  insert into public.painel_pedidos (email, nome, tipo, empresa_id, user_id)
+  values (mail, mail, case when convite.tipo = 'gerente' then 'empresa' else 'avulso' end, convite.empresa_id, auth.uid())
+  returning id into pedido;
+  return jsonb_build_object('ok', true, 'pedido', pedido, 'status', 'pendente');
+end;
+$$;
+
+create or replace function private.painel_decidir_pedido(p_pedido uuid, p_aprovar boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  pedido public.painel_pedidos%rowtype;
+  sit text;
+begin
+  perform private.painel_exigir_dono();
+  select * into pedido from public.painel_pedidos where id = p_pedido for update;
+  if not found or pedido.status <> 'pendente' then
+    raise exception 'pedido_indisponivel' using errcode = '23514';
+  end if;
+  if p_aprovar is not true then
+    update public.painel_pedidos set status = 'recusado', decidido_por = auth.uid() where id = pedido.id;
+    return jsonb_build_object('ok', true, 'status', 'recusado');
+  end if;
+  if pedido.tipo = 'empresa' and pedido.empresa_id is not null then
+    select status into sit from public.painel_empresas where id = pedido.empresa_id;
+    if sit is null then
+      raise exception 'empresa_ausente' using errcode = '23514';
+    end if;
+    if sit = 'arquivada' then
+      raise exception 'empresa_arquivada' using errcode = '23514';
+    end if;
+    if exists (
+      select 1 from public.painel_empresas e
+      where e.gerente_user_id = pedido.user_id
+        and e.id is distinct from pedido.empresa_id
+        and e.status = 'ativo'
+    ) then
+      raise exception 'gerente_varias_empresas' using errcode = '23514';
+    end if;
+  end if;
+  update public.painel_pedidos set status = 'aprovado', decidido_por = auth.uid() where id = pedido.id;
+  insert into public.painel_contas (user_id, email, nome, tipo, empresa_id, status)
+  values (
+    pedido.user_id,
+    pedido.email,
+    pedido.nome,
+    case when pedido.tipo = 'empresa' then 'gerente' else 'avulso' end,
+    pedido.empresa_id,
+    'ativo'
+  )
+  on conflict (user_id) do update
+  set status = 'ativo', tipo = excluded.tipo, empresa_id = excluded.empresa_id;
+  if pedido.tipo = 'empresa' and pedido.empresa_id is not null then
+    update public.painel_empresas
+    set gerente_user_id = pedido.user_id, gerente_email = pedido.email
+    where id = pedido.empresa_id;
+    update public.painel_convites
+    set status = 'cancelado'
+    where empresa_id = pedido.empresa_id
+      and tipo = 'gerente'
+      and status = 'rascunho';
+    update public.painel_pedidos
+    set status = 'recusado', decidido_por = auth.uid()
+    where empresa_id = pedido.empresa_id
+      and tipo = 'empresa'
+      and status = 'pendente'
+      and id is distinct from pedido.id;
+  end if;
+  return jsonb_build_object('ok', true, 'status', 'aprovado');
+end;
+$$;
+
+create or replace function private.painel_meu_convite_gestor()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  mail text;
+  convite public.painel_convites%rowtype;
+  empresa_nome text;
+begin
+  if auth.uid() is null then
+    raise exception 'sessao_ausente' using errcode = '42501';
+  end if;
+  mail := private.painel_email_sessao();
+  if mail is null then
+    raise exception 'sessao_sem_email' using errcode = '42501';
+  end if;
+  select c.* into convite
+  from public.painel_convites c
+  join public.painel_empresas e on e.id = c.empresa_id
+  where c.email = mail
+    and c.tipo = 'gerente'
+    and c.status = 'rascunho'
+    and e.status is distinct from 'arquivada'
+  order by c.criado_em desc
+  limit 1;
+  if not found then
+    return jsonb_build_object('pendente', false);
+  end if;
+  select e.nome into empresa_nome
+  from public.painel_empresas e
+  where e.id = convite.empresa_id;
+  return jsonb_build_object(
+    'pendente', true,
+    'codigo', convite.codigo,
+    'empresa_nome', empresa_nome
+  );
+end;
+$$;
+
+create or replace function private.gestao_meu_convite()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  email_sessao text;
+  convite public.gestao_convites%rowtype;
+  empresa_nome text;
+  equipe_nome text;
+begin
+  perform private.gestao_exigir_sessao();
+  email_sessao := private.gestao_email();
+  if email_sessao is null then
+    raise exception 'email_nao_confirmado' using errcode = '42501';
+  end if;
+  select c.* into convite
+  from public.gestao_convites c
+  join public.painel_empresas e on e.id = c.empresa_id
+  where lower(pg_catalog.btrim(c.email)) = email_sessao
+    and c.status = 'rascunho'
+    and c.expira_em >= now()
+    and e.status is distinct from 'arquivada'
+  order by c.criado_em desc
+  limit 1;
+  if not found then
+    return jsonb_build_object('pendente', false);
+  end if;
+  select e.nome into empresa_nome
+  from public.painel_empresas e
+  where e.id = convite.empresa_id;
+  select q.nome into equipe_nome
+  from public.gestao_equipes q
+  where q.id = convite.equipe_id
+    and q.empresa_id = convite.empresa_id;
+  return jsonb_build_object(
+    'pendente', true,
+    'codigo', convite.codigo,
+    'empresa_nome', empresa_nome,
+    'equipe_nome', coalesce(nullif(pg_catalog.btrim(equipe_nome), ''), 'sem equipe')
+  );
+end;
+$$;
+
+create or replace function private.gestao_aceitar_convite(p_codigo text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid;
+  convite public.gestao_convites%rowtype;
+  vinculo uuid;
+  aberto public.gestao_vinculos%rowtype;
+  sit text;
+begin
+  uid := private.gestao_exigir_sessao();
+  select * into convite from public.gestao_convites where codigo = lower(pg_catalog.btrim(coalesce(p_codigo, '')));
+  if not found or convite.status <> 'rascunho' then
+    raise exception 'convite_indisponivel' using errcode = '23514';
+  end if;
+  if convite.expira_em < now() then
+    update public.gestao_convites set status = 'expirado' where id = convite.id;
+    raise exception 'convite_expirado' using errcode = '23514';
+  end if;
+  if convite.email is distinct from private.gestao_email() then
+    raise exception 'email_divergente' using errcode = '42501';
+  end if;
+  select e.status into sit from public.painel_empresas e where e.id = convite.empresa_id;
+  if sit is distinct from 'ativo' then
+    raise exception 'empresa_arquivada' using errcode = '23514';
+  end if;
+  select * into aberto
+  from public.gestao_vinculos
+  where user_id = uid and status in ('pendente_consentimento', 'ativo')
+  limit 1;
+  if found then
+    if exists (
+      select 1 from public.painel_empresas e
+      where e.id = aberto.empresa_id and e.status = 'arquivada'
+    ) then
+      perform private.gestao_revogar_vinculo(aberto.id);
+    else
+      raise exception 'vinculo_aberto' using errcode = '23514';
+    end if;
+  end if;
+  update public.gestao_convites
+  set status = 'aceito', aceito_por = uid, aceito_em = now()
+  where id = convite.id;
+  insert into public.gestao_vinculos (empresa_id, user_id, equipe_id, status)
+  values (convite.empresa_id, uid, convite.equipe_id, 'pendente_consentimento')
+  returning id into vinculo;
+  return jsonb_build_object('ok', true, 'vinculo', vinculo, 'status', 'pendente_consentimento');
+end;
+$$;
+
+create or replace function private.gestao_consentir(p_vinculo uuid, p_texto text, p_confirma boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid;
+  linha public.gestao_vinculos%rowtype;
+  empresa_nome text;
+  sit text;
+  escopo text;
+begin
+  uid := private.gestao_exigir_sessao();
+  if p_confirma is distinct from true then
+    raise exception 'sem_confirmacao' using errcode = '23514';
+  end if;
+  select * into linha from public.gestao_vinculos where id = p_vinculo and user_id = uid;
+  if not found or linha.status <> 'pendente_consentimento' then
+    raise exception 'vinculo_indisponivel' using errcode = '23514';
+  end if;
+  select e.nome, e.status into empresa_nome, sit from public.painel_empresas e where e.id = linha.empresa_id;
+  if sit is distinct from 'ativo' then
+    raise exception 'empresa_arquivada' using errcode = '23514';
+  end if;
+  if nullif(pg_catalog.btrim(coalesce(p_texto, '')), '') is null or position(empresa_nome in p_texto) = 0 then
+    raise exception 'texto_invalido' using errcode = '23514';
+  end if;
+  escopo := 'os, veiculo, setor, situacao, datas, horas, pausas';
+  update public.gestao_vinculos
+  set status = 'ativo',
+      consentimento_em = now(),
+      consentimento_texto = pg_catalog.btrim(p_texto)
+  where id = linha.id;
+  insert into public.gestao_consentimentos (vinculo_id, user_id, empresa_id, acao, escopo)
+  values (linha.id, uid, linha.empresa_id, 'aceitou', escopo);
+  return jsonb_build_object('ok', true, 'status', 'ativo', 'escopo', escopo);
+end;
+$$;
+
+revoke all on function private.painel_resumo() from public, anon;
+revoke all on function private.painel_criar_convite(text, text, uuid) from public, anon;
+revoke all on function private.painel_aceitar_convite(text) from public, anon;
+revoke all on function private.painel_decidir_pedido(uuid, boolean) from public, anon;
+revoke all on function private.painel_meu_convite_gestor() from public, anon;
+revoke all on function private.gestao_meu_convite() from public, anon;
+revoke all on function private.gestao_aceitar_convite(text) from public, anon;
+revoke all on function private.gestao_consentir(uuid, text, boolean) from public, anon;
+
+grant execute on function private.painel_resumo() to authenticated;
+grant execute on function private.painel_criar_convite(text, text, uuid) to authenticated;
+grant execute on function private.painel_aceitar_convite(text) to authenticated;
+grant execute on function private.painel_decidir_pedido(uuid, boolean) to authenticated;
+grant execute on function private.painel_meu_convite_gestor() to authenticated;
+grant execute on function private.gestao_meu_convite() to authenticated;
+grant execute on function private.gestao_aceitar_convite(text) to authenticated;
+grant execute on function private.gestao_consentir(uuid, text, boolean) to authenticated;
 
 notify pgrst, 'reload schema';

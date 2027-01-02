@@ -130,7 +130,7 @@
     const limite = new Date(fim + 'T00:00:00Z');
     limite.setUTCDate(limite.getUTCDate() - 90);
     const inicio = limite.toISOString().slice(0, 10);
-    return ref >= inicio && ref <= fim;
+    return ref >= inicio;
   }
 
   function montarPainel(dados, filtro) {
