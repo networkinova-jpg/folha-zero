@@ -164,7 +164,7 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(admin.includes('Toque para ver a lista'), true);
   assert.equal(painel.includes('painel_editar_empresa'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
-  assert.equal(sw.includes("const CACHE = 'folha-zero-v26j'"), true);
+  assert.equal(sw.includes("const CACHE = 'folha-zero-v27'"), true);
   assert.equal(html.includes('\u2014'), false);
   assert.equal(pagina.includes('\u2014'), false);
   assert.equal(conta.includes('\u2014'), false);
