@@ -368,18 +368,17 @@ function desenharConviteGestor(convites) {
 function desenharEmpresas(supabase) {
   const caixa = $('lista-empresas');
   caixa.replaceChildren();
-  const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome));
+  const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status !== 'arquivada');
+  const arquivadas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status === 'arquivada');
   if (!lista.length) vazio(caixa, 'Nenhuma empresa nesta lista.');
   tabelaSimples($('tabela-empresas'), ['Empresa', 'Status', 'Gestor', 'Licença'], lista.map((item) => [item.nome || 'Sem nome', item.status || '', item.gerente_email || '', item.licenca_validade ? 'até ' + item.licenca_validade : 'sem licença']), 'Nenhuma empresa nesta lista. Cadastre o nome acima.', (indice) => {
     const item = lista[indice];
     return [
       botao('Editar', () => editarEmpresa(supabase, item)),
-      botao('Excluir', () => {
-        if (!window.confirm('Excluir a empresa ' + (item.nome || '') + '? Ela sai da lista ativa. Os dados já gravados não são apagados do banco.')) return;
-        return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'revogado' });
-      })
+      botao('Arquivar', () => arquivarEmpresa(supabase, item))
     ];
   });
+  desenharEmpresasArquivadas(supabase, arquivadas);
   lista.forEach((item) => {
     const bloco = cartao();
     const topo = document.createElement('div');
@@ -393,10 +392,7 @@ function desenharEmpresas(supabase) {
     const acoes = document.createElement('div');
     acoes.className = 'actions';
     acoes.appendChild(botao('Editar', () => editarEmpresa(supabase, item)));
-    acoes.appendChild(botao('Excluir', () => {
-      if (!window.confirm('Excluir a empresa ' + (item.nome || '') + '? Ela sai da lista ativa. Os dados já gravados não são apagados do banco.')) return;
-      return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'revogado' });
-    }));
+    acoes.appendChild(botao('Arquivar', () => arquivarEmpresa(supabase, item)));
     const validade = document.createElement('input');
     validade.type = 'date';
     const rotulo = document.createElement('label');
@@ -412,7 +408,7 @@ function desenharEmpresas(supabase) {
       return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'suspenso' });
     }));
     acoes.appendChild(botao('Revogar', () => {
-      if (!window.confirm('Revogar esta empresa?')) return;
+      if (!window.confirm('Revogar esta empresa? Ela continua na lista, com o estado revogado. Isso não arquiva nem apaga os dados.')) return;
       return agir(supabase, 'painel_situacao_empresa', { p_empresa: item.id, p_status: 'revogado' });
     }));
     bloco.appendChild(acoes);
@@ -514,22 +510,80 @@ function alternarAtivos() {
   if (abrir) caixa.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function desenharEmpresasArquivadas(supabase, arquivadas) {
+  const caixa = $('lista-empresas-arquivadas');
+  if (!caixa) return;
+  caixa.replaceChildren();
+  if ($('empresas-arquivadas')) $('empresas-arquivadas').open = arquivadas.length > 0;
+  if (!arquivadas.length) {
+    vazio(caixa, 'Nenhuma empresa arquivada.');
+    return;
+  }
+  arquivadas.forEach((item) => {
+    const bloco = cartao();
+    const nome = document.createElement('b');
+    nome.textContent = item.nome || 'Sem nome';
+    bloco.appendChild(nome);
+    bloco.appendChild(selo('arquivada'));
+    bloco.appendChild(linha([item.gerente_email || 'Sem gestor']));
+    bloco.appendChild(botao('Restaurar', () => restaurarEmpresa(supabase, item)));
+    caixa.appendChild(bloco);
+  });
+}
+
+async function arquivarEmpresa(supabase, item) {
+  if (!window.confirm('Arquivar a empresa ' + (item.nome || '') + '? Ela sai da lista principal e perde o acesso. Os dados ficam guardados e dá para restaurar depois. Isso é diferente de Revogar.')) return;
+  if (!supabase) {
+    item.status = 'arquivada';
+    desenharEmpresas(null);
+    return;
+  }
+  const feito = await criarChamada(supabase)('painel_arquivar_empresa', { p_empresa: item.id });
+  if (!feito.ok) {
+    if (feito.tipo === 'erro_temporario' || feito.tipo === 'sql_ausente') return avisar('O banco ainda não aceita arquivar empresa. A lista atual continua igual.');
+    return mostrar(feito.tipo);
+  }
+  await carregar(supabase);
+}
+
+async function restaurarEmpresa(supabase, item) {
+  if (!window.confirm('Restaurar a empresa ' + (item.nome || '') + ' para a lista principal?')) return;
+  if (!supabase) {
+    item.status = 'ativo';
+    desenharEmpresas(null);
+    return;
+  }
+  const feito = await criarChamada(supabase)('painel_restaurar_empresa', { p_empresa: item.id });
+  if (!feito.ok) {
+    if (feito.tipo === 'erro_temporario' || feito.tipo === 'sql_ausente') return avisar('O banco ainda não aceita restaurar empresa.');
+    return mostrar(feito.tipo);
+  }
+  await carregar(supabase);
+}
+
 async function editarEmpresa(supabase, item) {
   const nome = window.prompt('Nome da empresa', item.nome || '');
   if (nome == null) return;
-  const email = window.prompt('E-mail do gestor', item.gerente_email || '');
+  const email = window.prompt('E-mail do gestor. Se mudar, o gestor atual continua até o novo aceitar e você confirmar em Pedidos.', item.gerente_email || '');
   if (email == null) return;
   if (!String(nome).trim()) return avisar('Digite o nome da empresa.');
   if (!supabase) {
     item.nome = String(nome).trim();
-    item.gerente_email = String(email).trim();
     desenharEmpresas(null);
+    avisar(String(email).trim().toLowerCase() !== String(item.gerente_email || '').toLowerCase()
+      ? 'Exemplo local. O gestor atual continua até o novo aceitar e o Dono confirmar.'
+      : 'Exemplo local. Nome atualizado.');
     return;
   }
   const feito = await criarChamada(supabase)('painel_editar_empresa', { p_empresa: item.id, p_nome: String(nome).trim(), p_email: String(email).trim() });
   if (!feito.ok) {
     if (feito.tipo === 'erro_temporario') return avisar('O banco ainda não aceita editar empresa. Os dados atuais continuam iguais.');
     return mostrar(feito.tipo);
+  }
+  if (feito.data && feito.data.convite_gestor) {
+    avisar('Nome salvo. Convite criado para o novo gestor. O gestor atual continua com acesso até o novo aceitar e você confirmar em Pedidos.');
+  } else {
+    avisar('Nome da empresa salvo.');
   }
   await carregar(supabase);
 }
@@ -628,7 +682,10 @@ function abrirDemoPainel() {
   ] });
   desenharConviteGestor([{ email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }]);
   cacheListas.convites = [{ id: 'conv-demo', email: 'gestor@example.invalid', tipo: 'gerente', status: 'rascunho', codigo: 'exemplo26' }];
-  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status', 'Código'], [['gestor@example.invalid', 'gerente', 'enviado', 'exemplo26']], 'Nenhum convite ainda. Crie um código e envie você mesmo.');
+  tabelaSimples($('tabela-convites'), ['E-mail', 'Tipo', 'Status', 'Código'], [['gestor@example.invalid', 'gerente', 'rascunho', 'exemplo26']], 'Nenhum convite ainda. Crie um código e envie você mesmo.', () => [
+    botao('Editar', () => avisar('Exemplo local.')),
+    botao('Excluir', () => avisar('Exemplo local.'))
+  ]);
   const caixaConvitesDemo = $('lista-convites');
   if (caixaConvitesDemo) {
     caixaConvitesDemo.replaceChildren();
@@ -636,7 +693,7 @@ function abrirDemoPainel() {
     const nome = document.createElement('b');
     nome.textContent = 'gestor@example.invalid';
     bloco.appendChild(nome);
-    bloco.appendChild(selo('enviado'));
+    bloco.appendChild(selo('rascunho'));
     bloco.appendChild(botao('Editar', () => avisar('Exemplo local.')));
     bloco.appendChild(botao('Excluir', () => avisar('Exemplo local.')));
     caixaConvitesDemo.appendChild(bloco);

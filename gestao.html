@@ -85,7 +85,12 @@ body.ux .logo{background:#f2b134;color:#0f5c4a}
 #instalar-gestao .btn{margin-top:8px}
 body.gestao-instalada .ux-voltar-txt{display:none}
 .ux-so-pc{display:none}
-.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff}
+.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff;-webkit-overflow-scrolling:touch}
+.ux-cartoes-tabela{display:none}
+@media (max-width:720px){
+  #tela-pausas .ux-tabela-wrap{display:none}
+  #tela-pausas .ux-cartoes-tabela{display:block}
+}
 .ux-tabela{width:100%;border-collapse:collapse;font-size:14px}
 .ux-tabela th,.ux-tabela td{padding:10px 12px;text-align:left;border-bottom:1px solid #edf0f4;vertical-align:top}
 .ux-tabela th{position:sticky;top:0;background:#f4f7f6;z-index:1}
@@ -180,6 +185,8 @@ body.gestao-instalada .ux-voltar-txt{display:none}
     <section id="tela-inicio" class="card hidden">
       <h2>Agora na produção</h2>
       <p id="st-empresa" class="hint"></p>
+      <div id="chips-periodo" class="ux-chips"></div>
+      <p class="hint">Carros em andamento aparecem sempre. Os finalizados seguem o período escolhido.</p>
       <div class="ux-kpis">
         <div class="ux-kpi info"><b id="n-ativos">0</b><span>Em andamento</span></div>
         <div class="ux-kpi warn"><b id="n-pausados">0</b><span>Pausados</span></div>

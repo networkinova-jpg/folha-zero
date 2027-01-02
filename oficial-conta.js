@@ -388,8 +388,12 @@ async function abrirAparelho(supabase, confirmar) {
 }
 
 let enviando = false;
+let filaPendente = false;
 async function enviarFila() {
-  if (enviando) return;
+  if (enviando) {
+    filaPendente = true;
+    return;
+  }
   const supabase = cliente();
   if (!supabase || !posicao || posicao.papel !== 'prestador' || posicao.status !== 'ativo') return;
   if (navigator.onLine === false) {
@@ -405,7 +409,7 @@ async function enviarFila() {
     let enviados = 0;
     for (const id of pendentes) {
       const entry = entries.find((item) => item.id === id);
-      if (!entry || !Sync.escolhas(localStorage)[id]) { Sync.tirarDaFila(localStorage, id); continue; }
+      if (!entry || !Sync.escolhas(localStorage)[id] || Sync.retiradas(localStorage).indexOf(id) >= 0) { Sync.tirarDaFila(localStorage, id); continue; }
       const ficha = Sync.fichaEnvio(entry);
       await rpc(supabase, 'gestao_enviar_carro', {
         p_empresa: posicao.empresa_id,
@@ -454,6 +458,10 @@ async function enviarFila() {
     texto('gestao-status', 'O envio não saiu agora. A fila guarda o carro para tentar de novo.');
   } finally {
     enviando = false;
+    if (filaPendente) {
+      filaPendente = false;
+      enviarFila();
+    }
   }
 }
 

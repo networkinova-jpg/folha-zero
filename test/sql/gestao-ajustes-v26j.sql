@@ -17,6 +17,7 @@ begin
   if has_function_privilege('anon', 'public.gestao_retirar_carro(uuid,text,text)', 'execute')
      or has_function_privilege('anon', 'public.gestao_mover_prestador(uuid,uuid)', 'execute')
      or has_function_privilege('anon', 'public.painel_cancelar_convite(uuid)', 'execute')
+     or has_function_privilege('anon', 'public.painel_arquivar_empresa(uuid)', 'execute')
      or has_table_privilege('authenticated', 'public.gestao_carros', 'select') then
     raise exception 'grant folgado nos ajustes';
   end if;
@@ -91,6 +92,61 @@ begin
   select count(*) into n from public.gestao_carros where origem_id = 'origem-1' and status = 'encerrado';
   if n <> 1 then raise exception 'historico sumiu %', n; end if;
 end $$;
+
+insert into private.painel_donos (user_id)
+values ('66666666-6666-4666-8666-666666666666')
+on conflict (user_id) do update set ativo = true;
+
+update public.painel_empresas
+set gerente_user_id = 'a1000000-0000-4000-8000-000000000001',
+    gerente_email = 'gestao.gerente@example.invalid'
+where id = 'a2000000-0000-4000-8000-000000000001';
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
+select set_config('request.jwt.claim.email', 'prop.teste@example.invalid', false);
+do $$
+declare
+  resposta jsonb;
+begin
+  resposta := public.painel_editar_empresa('a2000000-0000-4000-8000-000000000001', 'Oficina Norte Gestao', 'novo.gestor@example.invalid');
+  if resposta ->> 'acesso_alterado' is distinct from 'false' then raise exception 'acesso mudou cedo %', resposta; end if;
+  if resposta ->> 'convite_gestor' is distinct from 'true' then raise exception 'sem convite %', resposta; end if;
+  if not exists (
+    select 1 from jsonb_array_elements(public.painel_listar_empresas()) e
+    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001'
+      and e ->> 'gerente_email' = 'gestao.gerente@example.invalid'
+  ) then
+    raise exception 'gestor trocado sem aprovacao';
+  end if;
+  perform public.painel_arquivar_empresa('a2000000-0000-4000-8000-000000000001');
+  if not exists (
+    select 1 from jsonb_array_elements(public.painel_listar_empresas()) e
+    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001' and e ->> 'status' = 'arquivada'
+  ) then
+    raise exception 'nao arquivou';
+  end if;
+  perform public.painel_restaurar_empresa('a2000000-0000-4000-8000-000000000001');
+  if not exists (
+    select 1 from jsonb_array_elements(public.painel_listar_empresas()) e
+    where e ->> 'id' = 'a2000000-0000-4000-8000-000000000001' and e ->> 'status' = 'ativo'
+  ) then
+    raise exception 'nao restaurou';
+  end if;
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'a1000000-0000-4000-8000-000000000001', false);
+do $$
+begin
+  perform public.painel_arquivar_empresa('a2000000-0000-4000-8000-000000000001');
+  raise exception 'ataque passou: gestor arquivou';
+exception when insufficient_privilege then null;
+when others then
+  if sqlerrm like 'ataque passou:%' then raise; end if;
+end $$;
+reset role;
 
 set role anon;
 do $$

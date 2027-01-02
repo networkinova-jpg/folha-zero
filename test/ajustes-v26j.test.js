@@ -138,6 +138,27 @@ test('retirada explícita entra na fila e não mexe em folhazero_v1', () => {
   assert.equal(storage.getItem('folhazero_v1'), bruto);
 });
 
+test('o recorte recente mantém carro aberto antigo e esconde finalizado antigo', () => {
+  const aberto = { os: 'A', situacao: 'Em processo', dataInicio: '2026-01-10', dataTermino: '' };
+  const antigo = { os: 'B', situacao: 'Finalizado', dataInicio: '2026-01-10', dataTermino: '2026-01-11' };
+  const recente = { os: 'C', situacao: 'Finalizado', dataInicio: '2026-12-20', dataTermino: '2026-12-20' };
+  assert.equal(tela.noRecorte(aberto, 'recente', '2026-12-27T18:00'), true);
+  assert.equal(tela.noRecorte(antigo, 'recente', '2026-12-27T18:00'), false);
+  assert.equal(tela.noRecorte(recente, 'recente', '2026-12-27T18:00'), true);
+  assert.equal(tela.noRecorte(antigo, 'tudo', '2026-12-27T18:00'), true);
+  const painel = tela.montarPainel({
+    carros: [aberto, antigo, recente],
+    periodo: 'recente',
+    inicio: '2000-01-01',
+    fim: '2100-12-31',
+    agora: '2026-12-27T18:00',
+    sla: []
+  }, {});
+  assert.equal(painel.ativos, 1);
+  assert.equal(painel.emAndamento.length, 1);
+  assert.equal(painel.concluidos, 1);
+});
+
 test('a página nova mostra andamento, tabelas, equipes e exclusão visível', () => {
   const html = fs.readFileSync(path.join(raiz, 'gestao.html'), 'utf8');
   const pagina = fs.readFileSync(path.join(raiz, 'gestao-producao.js'), 'utf8');
@@ -163,6 +184,12 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(conta.includes('troca_pendente'), true);
   assert.equal(admin.includes('Toque para ver a lista'), true);
   assert.equal(painel.includes('painel_editar_empresa'), true);
+  assert.equal(painel.includes('painel_arquivar_empresa'), true);
+  assert.equal(painel.includes("p_status: 'revogado'"), true);
+  assert.equal(painel.includes('Arquivar a empresa'), true);
+  assert.equal(pagina.includes('Em andamento e 90 dias'), true);
+  assert.equal(conta.includes('filaPendente'), true);
+  assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
   assert.equal(sw.includes("const CACHE = 'folha-zero-v26j'"), true);
   assert.equal(html.includes('\u2014'), false);

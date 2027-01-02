@@ -21944,8 +21944,12 @@ ${suffix}`;
     }
   }
   var enviando = false;
+  var filaPendente = false;
   async function enviarFila() {
-    if (enviando) return;
+    if (enviando) {
+      filaPendente = true;
+      return;
+    }
     const supabase = cliente();
     if (!supabase || !posicao || posicao.papel !== "prestador" || posicao.status !== "ativo") return;
     if (navigator.onLine === false) {
@@ -21961,7 +21965,7 @@ ${suffix}`;
       let enviados = 0;
       for (const id of pendentes) {
         const entry = entries.find((item) => item.id === id);
-        if (!entry || !Sync.escolhas(localStorage)[id]) {
+        if (!entry || !Sync.escolhas(localStorage)[id] || Sync.retiradas(localStorage).indexOf(id) >= 0) {
           Sync.tirarDaFila(localStorage, id);
           continue;
         }
@@ -22013,6 +22017,10 @@ ${suffix}`;
       texto("gestao-status", "O envio n\xE3o saiu agora. A fila guarda o carro para tentar de novo.");
     } finally {
       enviando = false;
+      if (filaPendente) {
+        filaPendente = false;
+        enviarFila();
+      }
     }
   }
   function aoGravar() {
