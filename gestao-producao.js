@@ -34,6 +34,8 @@ let atualizando = false;
 let ordemOs = { chave: 'recente', dir: -1 };
 let marcaAtual = M.GENERICA;
 let codigoGerado = '';
+let periodoEscolhido = 'recente';
+let equipeConviteTocada = false;
 
 function texto(id, valor) {
   const el = $(id);
@@ -86,6 +88,7 @@ function periodoAtual() {
   return {
     inicio: '2000-01-01',
     fim: '2100-12-31',
+    periodo: periodoEscolhido,
     agora: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes())
   };
 }
@@ -117,7 +120,7 @@ function restaurarCampos(salvo) {
   if ($('equipe-nome') && salvo.equipeNome) $('equipe-nome').value = salvo.equipeNome;
   if ($('conv-email') && salvo.convEmail) $('conv-email').value = salvo.convEmail;
   if ($('busca-carro') && salvo.busca) $('busca-carro').value = salvo.busca;
-  if ($('conv-equipe') && salvo.convEquipe) $('conv-equipe').value = salvo.convEquipe;
+  if ($('conv-equipe') && salvo.convEquipe != null) $('conv-equipe').value = salvo.convEquipe;
 }
 
 async function renovar(supabase) {
@@ -184,6 +187,11 @@ function pintarGerente() {
   const geral = T.montarPainel(dados, {});
   const painel = T.montarPainel(dados, filtro);
   texto('st-empresa', (estado.demonstracao ? T.ROTULO_EXEMPLO + ' ' : '') + (dados.empresaNome || 'Sua empresa'));
+  montarChips('chips-periodo', [
+    { valor: 'recente', rotulo: 'Em andamento e 90 dias', ativo: periodoEscolhido === 'recente', aoClicar: () => { periodoEscolhido = 'recente'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } },
+    { valor: 'mes', rotulo: 'Este mês', ativo: periodoEscolhido === 'mes', aoClicar: () => { periodoEscolhido = 'mes'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } },
+    { valor: 'tudo', rotulo: 'Tudo', ativo: periodoEscolhido === 'tudo', aoClicar: () => { periodoEscolhido = 'tudo'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } }
+  ]);
   texto('n-ativos', geral.ativos);
   texto('n-pausados', geral.pausados);
   texto('n-concluidos', geral.concluidos);
@@ -317,8 +325,9 @@ function pintarGerente() {
       opcao.textContent = equipe.nome;
       selectEquipe.appendChild(opcao);
     });
-    if (atual && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
-    else if (ativas.length) selectEquipe.value = ativas[0].id;
+    if (equipeConviteTocada && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
+    else if (!equipeConviteTocada && ativas.length) selectEquipe.value = ativas[0].id;
+    else selectEquipe.value = '';
   }
 }
 
@@ -527,6 +536,19 @@ function desenharTabelaPausas(caixa, pausas) {
     return;
   }
   caixa.appendChild(tabelaSimples(['Motivo', 'Vezes', 'Minutos', '% do tempo', 'Tempo útil'], linhas));
+  const cartoes = document.createElement('div');
+  cartoes.className = 'ux-cartoes-tabela';
+  (pausas || []).filter((item) => item.qtd || item.fimExp).forEach((item) => {
+    const bloco = document.createElement('article');
+    bloco.className = 'ux-item';
+    const titulo = document.createElement('b');
+    titulo.textContent = item.motivo;
+    bloco.appendChild(titulo);
+    bloco.appendChild(paragrafo((item.qtd || 0) + ' vezes · ' + (item.min || 0) + ' min · ' + (item.porcentagem || 0) + '% do tempo'));
+    bloco.appendChild(paragrafo(item.fimExp ? 'Fora do tempo útil' : 'Entra no tempo útil'));
+    cartoes.appendChild(bloco);
+  });
+  caixa.appendChild(cartoes);
 }
 
 function desenharTabelaFora(caixa, lista) {
@@ -556,6 +578,26 @@ function desenharTabelaFora(caixa, lista) {
       desenhar();
     }
   ));
+  const cartoes = document.createElement('div');
+  cartoes.className = 'ux-cartoes-tabela';
+  lista.forEach((carro) => {
+    const bloco = document.createElement('article');
+    bloco.className = 'ux-item';
+    const titulo = document.createElement('b');
+    titulo.textContent = (carro.os || 'Sem OS') + ' · ' + (carro.veiculo || '');
+    bloco.appendChild(titulo);
+    bloco.appendChild(paragrafo((carro.setor || '') + ' · ' + (carro.prestadorNome || 'Sem nome')));
+    bloco.appendChild(paragrafo((carro.tempo || '') + (carro.atrasoMin ? ' · atraso ' + GestoesLogica().fmtDuracao(carro.atrasoMin) : '')));
+    bloco.addEventListener('click', () => {
+      osAberta = carro.os || '';
+      filtro.busca = carro.os || '';
+      if ($('busca-carro')) $('busca-carro').value = filtro.busca;
+      telaAtual = 'setores';
+      desenhar();
+    });
+    cartoes.appendChild(bloco);
+  });
+  caixa.appendChild(cartoes);
 }
 
 function desenharQuadrosEquipe(painel) {
@@ -598,14 +640,22 @@ function desenharQuadrosEquipe(painel) {
       }));
       acoes.appendChild(botao('+ Adicionar prestador', () => {
         if ($('conv-equipe')) $('conv-equipe').value = equipe.id;
+        equipeConviteTocada = true;
         if ($('conv-email')) $('conv-email').focus();
         telaAtual = 'equipes';
       }));
       quadro.appendChild(acoes);
     }
-    const pessoas = vinculos.filter((item) => (item.equipe_id || item.equipeId || '') === (equipe.id || '') && item.status !== 'revogado');
-    if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? 'Nenhum prestador nesta equipe.' : 'Prestadores ainda sem equipe.'));
-    pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas)));
+    const idsAtivas = {};
+    ativas.forEach((item) => { idsAtivas[item.id] = true; });
+    const pessoas = vinculos.filter((item) => {
+      if (item.status === 'revogado') return false;
+      const equipePessoa = item.equipe_id || item.equipeId || '';
+      if (!equipe.id) return !equipePessoa || !idsAtivas[equipePessoa];
+      return equipePessoa === equipe.id;
+    });
+    if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? 'Nenhum prestador nesta equipe.' : 'Prestadores sem equipe ativa. Dá para mover daqui.'));
+    pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas, dados.equipes || [])));
     equipes.appendChild(quadro);
   });
   arquivadas.forEach((equipe) => {
@@ -616,7 +666,8 @@ function desenharQuadrosEquipe(painel) {
   });
 }
 
-function cartaoPrestador(pessoa, equipes) {
+function cartaoPrestador(pessoa, equipes, todas) {
+  const equipeAtual = (todas || []).find((item) => item.id === (pessoa.equipe_id || pessoa.equipeId));
   const bloco = document.createElement('div');
   bloco.className = 'ux-pessoa';
   bloco.draggable = true;
@@ -628,6 +679,7 @@ function cartaoPrestador(pessoa, equipes) {
   bloco.appendChild(nome);
   bloco.appendChild(paragrafo(pessoa.email || ''));
   bloco.appendChild(selo(pessoa.status || 'sem status'));
+  if (equipeAtual && equipeAtual.status !== 'ativa') bloco.appendChild(paragrafo('Estava na equipe ' + equipeAtual.nome + ', arquivada.'));
   const mover = document.createElement('label');
   mover.textContent = 'Mover para equipe';
   const select = document.createElement('select');
@@ -902,6 +954,8 @@ window.addEventListener('focus', () => { verificarGestor(); atualizarAoVivo(); }
 
 function entrarDemonstracao() {
   dados = T.exemploLocal();
+  dados.periodo = periodoEscolhido;
+  equipeConviteTocada = false;
   filtro = { equipe: '', prestador: '', setor: '', situacao: '', busca: '' };
   equipeAberta = '';
   estado.demonstracao = true;
@@ -1018,6 +1072,7 @@ async function carregarGerente() {
     inicio: periodo.inicio,
     fim: periodo.fim,
     agora: periodo.agora,
+    periodo: periodoEscolhido,
     carros: carros.data || [],
     vinculos: vinculos.data || [],
     sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
@@ -1297,6 +1352,7 @@ if ($('form-senha')) $('form-senha').addEventListener('submit', async (ev) => {
 });
 $('filtro-equipe').addEventListener('change', () => { filtro.equipe = $('filtro-equipe').value; desenhar(); });
 $('filtro-prestador').addEventListener('change', () => { filtro.prestador = $('filtro-prestador').value; desenhar(); });
+if ($('conv-equipe')) $('conv-equipe').addEventListener('change', () => { equipeConviteTocada = true; });
 let salvandoEquipe = false;
 let salvandoConvite = false;
 

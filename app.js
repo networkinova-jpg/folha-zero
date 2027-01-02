@@ -641,6 +641,7 @@ function resetForm() {
   $('#btn-salvar').textContent = 'Salvar lançamento';
   $('#lbl-termino').classList.add('hidden'); $('#btn-cancelar-edicao').classList.add('hidden'); $('#btn-reabrir').classList.add('hidden');
   if ($('#btn-excluir-edicao')) $('#btn-excluir-edicao').classList.add('hidden');
+  form.classList.remove('editando');
   atualizaValorPadraoBtn();
 }
 $('#btn-cancelar-edicao').onclick = () => { resetForm(); show('lista'); };
@@ -674,6 +675,7 @@ function editar(id) {
   $('#form-title').textContent = 'Editar lançamento'; $('#btn-salvar').textContent = 'Salvar alterações';
   $('#lbl-termino').classList.remove('hidden'); $('#btn-cancelar-edicao').classList.remove('hidden'); $('#btn-reabrir').classList.toggle('hidden', !e.dataTermino);
   if ($('#btn-excluir-edicao')) $('#btn-excluir-edicao').classList.remove('hidden');
+  form.classList.add('editando');
   EDIT_PAUSAS = (e.pausas || []).map(p => Object.assign({}, p)); $('#f-pausas-box').classList.remove('hidden'); renderPausasEditor();
   atualizaValorPadraoBtn();
 }

@@ -114,9 +114,29 @@
     });
   }
 
+  function carroAberto(carro) {
+    const item = carro || {};
+    const termino = item.dataTermino || item.data_termino || '';
+    return !termino && item.situacao !== 'Finalizado';
+  }
+
+  function noRecorte(carro, periodo, agora) {
+    if (!periodo || periodo === 'tudo') return true;
+    if (carroAberto(carro)) return true;
+    const ref = String(carro.dataTermino || carro.data_termino || carro.dataInicio || carro.data_inicio || '');
+    const fim = String(agora || '').slice(0, 10);
+    if (!ref || !fim) return true;
+    if (periodo === 'mes') return ref.slice(0, 7) === fim.slice(0, 7);
+    const limite = new Date(fim + 'T00:00:00Z');
+    limite.setUTCDate(limite.getUTCDate() - 90);
+    const inicio = limite.toISOString().slice(0, 10);
+    return ref >= inicio && ref <= fim;
+  }
+
   function montarPainel(dados, filtro) {
     const base = dados || {};
-    const carros = (base.carros || []).map(carroParaIndicador);
+    const todos = (base.carros || []).map(carroParaIndicador);
+    const carros = todos.filter((carro) => noRecorte(carro, base.periodo, base.agora));
     const geral = logica().indicadores({
       carros: carros,
       inicio: base.inicio,
@@ -176,14 +196,15 @@
       const nome = carro.prestadorNome || 'Sem nome';
       if (pessoasPorSetor[carro.grupo].indexOf(nome) < 0) pessoasPorSetor[carro.grupo].push(nome);
     });
-    const emAndamento = detalhes.filter((carro) => !carro.dataTermino && carro.situacao !== 'Finalizado')
+    const emAndamento = todos.map((carro) => detalheCarro(carro, geral.sla, base.agora))
+      .filter((carro) => carroAberto(carro))
       .sort((a, b) => String(recenciaCarro(b)).localeCompare(String(recenciaCarro(a))));
     const pausasResumo = resumoPausas(ind.pausas);
     const foraOrdenado = detalhes.filter((carro) => carro.atrasado && osVistos[carro.os || 'Sem OS'])
       .map((carro) => Object.assign({}, carro, { atrasoMin: atrasoMinutos(carro, geral.sla, base.agora) }))
       .sort((a, b) => (b.atrasoMin || 0) - (a.atrasoMin || 0));
     return {
-      ativos: ind.inicio.andamento,
+      ativos: todos.filter(carroAberto).length,
       pausados: ind.inicio.pausasAbertas,
       concluidos: ind.inicio.finalizados,
       finalizadosHoje: finalizadosHoje,
@@ -379,7 +400,7 @@
   const api = {
     ROTULO_EXEMPLO, FRASE_SQL, FRASE_EXPIRADA, FRASE_REVOGAR, TELAS_GERENTE, VISTO, SO_CELULAR,
     classificarFalha, vista, textoConsentimento, filtrarCarros, normalizarCarro, montarPainel, exemploLocal,
-    nomePrestador, recenciaCarro
+    nomePrestador, recenciaCarro, noRecorte, carroAberto
   };
   root.FolhaGestaoTela = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

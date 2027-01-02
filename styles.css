@@ -216,6 +216,8 @@ h3.sub{font-size:15px;margin:14px 0 6px}
 label.invalido input,label.invalido select,label.invalido textarea{border-color:var(--err)}
 #view-lancar.active{padding-bottom:132px}
 #form-lanc{padding-bottom:180px}
+#form-lanc.editando{padding-bottom:280px}
+#view-lancar.active:has(#form-lanc.editando){padding-bottom:240px}
 #form-lanc label{margin-bottom:8px}
 #form-lanc input,#form-lanc select,#form-lanc textarea{min-height:44px;padding:10px}
 #form-lanc .actions.salvar-fixo{position:fixed;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));max-width:696px;margin:0 auto;background:#fff;padding:12px 0 8px;z-index:15;box-shadow:0 -8px 16px rgba(244,246,249,.95)}

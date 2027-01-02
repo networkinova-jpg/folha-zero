@@ -241,6 +241,101 @@ begin
 end;
 $$;
 
+do $$
+declare
+  nome_check text;
+begin
+  select con.conname into nome_check
+  from pg_catalog.pg_constraint con
+  join pg_catalog.pg_class rel on rel.oid = con.conrelid
+  join pg_catalog.pg_namespace nsp on nsp.oid = rel.relnamespace
+  where nsp.nspname = 'public'
+    and rel.relname = 'painel_empresas'
+    and con.contype = 'c'
+    and pg_catalog.pg_get_constraintdef(con.oid) ilike '%status%'
+    and pg_catalog.pg_get_constraintdef(con.oid) ilike '%revogado%';
+  if nome_check is not null then
+    execute pg_catalog.format('alter table public.painel_empresas drop constraint %I', nome_check);
+  end if;
+end $$;
+
+alter table public.painel_empresas drop constraint if exists painel_empresas_status_arquivada;
+alter table public.painel_empresas
+  add constraint painel_empresas_status_arquivada
+  check (status in ('ativo', 'suspenso', 'revogado', 'arquivada'));
+
+create or replace function private.gestao_sou_gerente(p_empresa uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.painel_empresas e
+    where e.id = p_empresa
+      and e.gerente_user_id = auth.uid()
+      and e.status is distinct from 'arquivada'
+  );
+$$;
+
+create or replace function private.gestao_minha_posicao()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid;
+  empresa uuid;
+  empresa_nome text;
+  ativas integer;
+  linha public.gestao_vinculos%rowtype;
+begin
+  uid := private.gestao_exigir_sessao();
+  select count(*) into ativas
+  from public.painel_empresas
+  where gerente_user_id = uid and status = 'ativo';
+  if ativas > 1 then
+    raise exception 'gerente_varias_empresas' using errcode = '23514';
+  end if;
+  select e.id, e.nome into empresa, empresa_nome
+  from public.painel_empresas e
+  where e.gerente_user_id = uid
+    and e.status is distinct from 'arquivada'
+  order by (e.status = 'ativo') desc, e.criado_em
+  limit 1;
+  if empresa is not null then
+    return jsonb_build_object('papel', 'gerente', 'empresa_id', empresa, 'empresa_nome', empresa_nome);
+  end if;
+  select * into linha
+  from public.gestao_vinculos
+  where user_id = uid and status in ('ativo', 'pendente_consentimento')
+  order by (status = 'ativo') desc
+  limit 1;
+  if not found then
+    select * into linha
+    from public.gestao_vinculos
+    where user_id = uid and status = 'revogado'
+    order by revogado_em desc nulls last
+    limit 1;
+  end if;
+  if found then
+    select e.nome into empresa_nome from public.painel_empresas e where e.id = linha.empresa_id;
+    return jsonb_build_object(
+      'papel', 'prestador',
+      'empresa_id', linha.empresa_id,
+      'empresa_nome', empresa_nome,
+      'vinculo', linha.id,
+      'status', linha.status
+    );
+  end if;
+  return jsonb_build_object('papel', 'nenhum');
+end;
+$$;
+
 create or replace function private.painel_editar_empresa(p_empresa uuid, p_nome text, p_email text)
 returns jsonb
 language plpgsql
@@ -248,23 +343,82 @@ security definer
 set search_path = ''
 as $$
 declare
-  nome text := pg_catalog.regexp_replace(pg_catalog.btrim(coalesce(p_nome, '')), '[[:space:]]+', ' ', 'g');
+  nome_limpo text := pg_catalog.regexp_replace(pg_catalog.btrim(coalesce(p_nome, '')), '[[:space:]]+', ' ', 'g');
   mail text := lower(pg_catalog.btrim(coalesce(p_email, '')));
+  atual public.painel_empresas%rowtype;
+  codigo text;
+  convite_novo boolean := false;
 begin
   perform private.painel_exigir_dono();
-  if private.painel_nome_empresa(nome) = '' or private.painel_nome_empresa(nome) = 'inova blindagem' then
+  if private.painel_nome_empresa(nome_limpo) = '' or private.painel_nome_empresa(nome_limpo) = 'inova blindagem' then
     raise exception 'empresa_de_teste' using errcode = '23514';
   end if;
-  if mail !~ '^[^@\s]+@[^@\s]+$' then
-    raise exception 'convite_invalido' using errcode = '23514';
-  end if;
-  update public.painel_empresas
-  set nome = nome, gerente_email = mail
+  select * into atual
+  from public.painel_empresas
   where id = p_empresa and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem';
   if not found then
     raise exception 'empresa_ausente' using errcode = '23514';
   end if;
-  return jsonb_build_object('ok', true, 'empresa', p_empresa, 'nome', nome, 'gerente_email', mail);
+  update public.painel_empresas
+  set nome = nome_limpo
+  where id = p_empresa;
+  if mail <> '' and mail is distinct from lower(pg_catalog.btrim(coalesce(atual.gerente_email, ''))) then
+    if mail !~ '^[^@\s]+@[^@\s]+$' then
+      raise exception 'convite_invalido' using errcode = '23514';
+    end if;
+    codigo := private.painel_codigo();
+    insert into public.painel_convites (codigo, email, tipo, empresa_id, criado_por)
+    values (codigo, mail, 'gerente', p_empresa, auth.uid());
+    convite_novo := true;
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'empresa', p_empresa,
+    'nome', nome_limpo,
+    'gerente_email', atual.gerente_email,
+    'convite_gestor', convite_novo,
+    'acesso_alterado', false
+  );
+end;
+$$;
+
+create or replace function private.painel_arquivar_empresa(p_empresa uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.painel_exigir_dono();
+  update public.painel_empresas
+  set status = 'arquivada'
+  where id = p_empresa
+    and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem'
+    and status is distinct from 'arquivada';
+  if not found then
+    raise exception 'empresa_ausente' using errcode = '23514';
+  end if;
+  return jsonb_build_object('ok', true, 'status', 'arquivada');
+end;
+$$;
+
+create or replace function private.painel_restaurar_empresa(p_empresa uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.painel_exigir_dono();
+  update public.painel_empresas
+  set status = 'ativo'
+  where id = p_empresa
+    and private.painel_nome_empresa(painel_empresas.nome) <> 'inova blindagem'
+    and status = 'arquivada';
+  if not found then
+    raise exception 'empresa_ausente' using errcode = '23514';
+  end if;
+  return jsonb_build_object('ok', true, 'status', 'ativo');
 end;
 $$;
 
@@ -315,6 +469,8 @@ revoke all on function private.gestao_retirar_carro(uuid, text, text) from publi
 revoke all on function private.painel_editar_empresa(uuid, text, text) from public, anon;
 revoke all on function private.painel_editar_convite(uuid, text) from public, anon;
 revoke all on function private.painel_cancelar_convite(uuid) from public, anon;
+revoke all on function private.painel_arquivar_empresa(uuid) from public, anon;
+revoke all on function private.painel_restaurar_empresa(uuid) from public, anon;
 
 grant execute on function private.gestao_renomear_equipe(uuid, text) to authenticated;
 grant execute on function private.gestao_mover_prestador(uuid, uuid) to authenticated;
@@ -322,6 +478,8 @@ grant execute on function private.gestao_retirar_carro(uuid, text, text) to auth
 grant execute on function private.painel_editar_empresa(uuid, text, text) to authenticated;
 grant execute on function private.painel_editar_convite(uuid, text) to authenticated;
 grant execute on function private.painel_cancelar_convite(uuid) to authenticated;
+grant execute on function private.painel_arquivar_empresa(uuid) to authenticated;
+grant execute on function private.painel_restaurar_empresa(uuid) to authenticated;
 
 create or replace function public.gestao_renomear_equipe(p_equipe uuid, p_nome text)
 returns jsonb language plpgsql security invoker set search_path = ''
@@ -347,12 +505,22 @@ create or replace function public.painel_cancelar_convite(p_convite uuid)
 returns jsonb language plpgsql security invoker set search_path = ''
 as $$ begin return private.painel_cancelar_convite(p_convite); end; $$;
 
+create or replace function public.painel_arquivar_empresa(p_empresa uuid)
+returns jsonb language plpgsql security invoker set search_path = ''
+as $$ begin return private.painel_arquivar_empresa(p_empresa); end; $$;
+
+create or replace function public.painel_restaurar_empresa(p_empresa uuid)
+returns jsonb language plpgsql security invoker set search_path = ''
+as $$ begin return private.painel_restaurar_empresa(p_empresa); end; $$;
+
 revoke all on function public.gestao_renomear_equipe(uuid, text) from public, anon;
 revoke all on function public.gestao_mover_prestador(uuid, uuid) from public, anon;
 revoke all on function public.gestao_retirar_carro(uuid, text, text) from public, anon;
 revoke all on function public.painel_editar_empresa(uuid, text, text) from public, anon;
 revoke all on function public.painel_editar_convite(uuid, text) from public, anon;
 revoke all on function public.painel_cancelar_convite(uuid) from public, anon;
+revoke all on function public.painel_arquivar_empresa(uuid) from public, anon;
+revoke all on function public.painel_restaurar_empresa(uuid) from public, anon;
 
 grant execute on function public.gestao_renomear_equipe(uuid, text) to authenticated;
 grant execute on function public.gestao_mover_prestador(uuid, uuid) to authenticated;
@@ -360,5 +528,7 @@ grant execute on function public.gestao_retirar_carro(uuid, text, text) to authe
 grant execute on function public.painel_editar_empresa(uuid, text, text) to authenticated;
 grant execute on function public.painel_editar_convite(uuid, text) to authenticated;
 grant execute on function public.painel_cancelar_convite(uuid) to authenticated;
+grant execute on function public.painel_arquivar_empresa(uuid) to authenticated;
+grant execute on function public.painel_restaurar_empresa(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
