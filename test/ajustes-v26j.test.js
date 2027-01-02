@@ -159,6 +159,24 @@ test('o recorte recente mantém carro aberto antigo e esconde finalizado antigo'
   assert.equal(painel.concluidos, 1);
 });
 
+test('carro encerrado sem término não entra em andamento', () => {
+  const painel = tela.montarPainel({
+    carros: [
+      { os: 'ENC-1', veiculo: 'Onix', setor: 'Tapeçaria', situacao: 'Em processo', data_inicio: '2026-12-20', data_termino: null, status: 'encerrado', prestador_email: 'ana@example.invalid', prestador_nome: 'Ana', pausas: [] },
+      { os: 'ABERTO', veiculo: 'Gol', setor: 'Tapeçaria', situacao: 'Em processo', data_inicio: '2026-12-21', data_termino: null, status: 'ativo', prestador_email: 'ana@example.invalid', prestador_nome: 'Ana', pausas: [] }
+    ],
+    periodo: 'tudo',
+    inicio: '2000-01-01',
+    fim: '2100-12-31',
+    agora: '2026-12-27T18:00',
+    sla: []
+  }, {});
+  assert.equal(painel.ativos, 1);
+  assert.equal(painel.emAndamento.length, 1);
+  assert.equal(painel.emAndamento[0].os, 'ABERTO');
+  assert.equal(tela.carroAberto({ status: 'encerrado', situacao: 'Em processo', dataTermino: '' }), false);
+});
+
 test('a página nova mostra andamento, tabelas, equipes e exclusão visível', () => {
   const html = fs.readFileSync(path.join(raiz, 'gestao.html'), 'utf8');
   const pagina = fs.readFileSync(path.join(raiz, 'gestao-producao.js'), 'utf8');
@@ -169,6 +187,8 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   const painel = fs.readFileSync(path.join(raiz, 'admin-painel.js'), 'utf8');
   const sw = fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8');
   assert.equal(html.includes('Carros em andamento'), true);
+  assert.equal(html.includes('ux-menu-topo'), true);
+  assert.equal(pagina.includes('Ajustar prazo de'), true);
   assert.equal(html.includes('chip-atualizado'), true);
   assert.equal(html.includes('+ Nova equipe'), true);
   assert.equal(html.includes('Você recebeu um convite de gestor') || pagina.includes('Você recebeu um convite de gestor'), true);

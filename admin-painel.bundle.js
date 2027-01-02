@@ -21831,7 +21831,7 @@ ${suffix}`;
       nome.textContent = item.nome || "Sem nome";
       bloco.appendChild(nome);
       bloco.appendChild(selo("arquivada"));
-      bloco.appendChild(linha([item.gerente_email || "Sem gestor"]));
+      bloco.appendChild(linha([item.gerente_email || "Sem gestor", item.status_antes_arquivo ? "Volta como " + item.status_antes_arquivo : "Volta como ativo"]));
       bloco.appendChild(botao("Restaurar", () => restaurarEmpresa(supabase, item)));
       caixa.appendChild(bloco);
     });
@@ -21839,6 +21839,7 @@ ${suffix}`;
   async function arquivarEmpresa(supabase, item) {
     if (!window.confirm("Arquivar a empresa " + (item.nome || "") + "? Ela sai da lista principal e perde o acesso. Os dados ficam guardados e d\xE1 para restaurar depois. Isso \xE9 diferente de Revogar.")) return;
     if (!supabase) {
+      item.status_antes_arquivo = item.status || "ativo";
       item.status = "arquivada";
       desenharEmpresas(null);
       return;
@@ -21851,9 +21852,11 @@ ${suffix}`;
     await carregar(supabase);
   }
   async function restaurarEmpresa(supabase, item) {
-    if (!window.confirm("Restaurar a empresa " + (item.nome || "") + " para a lista principal?")) return;
+    const volta = item.status_antes_arquivo || "ativo";
+    if (!window.confirm("Restaurar a empresa " + (item.nome || "") + "? Ela volta para a lista principal com o estado " + volta + ", o mesmo de antes de arquivar.")) return;
     if (!supabase) {
-      item.status = "ativo";
+      item.status = volta;
+      item.status_antes_arquivo = "";
       desenharEmpresas(null);
       return;
     }

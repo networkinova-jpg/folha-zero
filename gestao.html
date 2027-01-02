@@ -113,8 +113,21 @@ body.gestao-instalada .ux-voltar-txt{display:none}
   body.ux #instalar-gestao{display:none}
 }
 @media (min-width:1280px){
-  body.ux .ux-setor{grid-template-columns:repeat(10,minmax(0,1fr))}
-  body.ux .ux-setor button{min-height:72px;padding:8px;font-size:13px}
+  body.ux .ux-setor{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.ux .ux-setor button{min-height:88px;padding:12px;font-size:15px}
+}
+body.ux .ux-setor button span,body.ux .ux-setor button small{overflow-wrap:anywhere;white-space:normal}
+body.ux .ux-menu-topo{display:none}
+body.ux .ux-sla-card details{margin:0}
+body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+@media (max-width:720px){
+  body.ux .ux-top .ux-voltar-txt,body.ux .ux-top #btn-sair-topo,body.ux .ux-top .brand small{display:none}
+  body.ux .ux-menu-topo{display:block;margin-left:auto}
+  body.ux .ux-menu-topo summary{list-style:none;background:#fff;color:var(--pri);border-radius:12px;padding:10px 14px;font-weight:800;min-height:44px}
+  body.ux .ux-menu-topo .ux-menu-corpo{position:absolute;right:12px;top:64px;background:#fff;color:var(--txt);border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(15,61,94,.16);z-index:20;min-width:220px}
+  body.ux .ux-menu-topo a,body.ux .ux-menu-topo .btn{display:flex;width:100%;margin-top:6px}
+  body.ux #instalar-gestao{display:none}
+  body.ux .topbar{padding-bottom:8px}
 }
 </style>
 </head>
@@ -126,6 +139,15 @@ body.gestao-instalada .ux-voltar-txt{display:none}
   <span id="chip-papel" class="ux-chip"></span>
   <a class="ux-voltar-txt" href="index.html">Voltar ao app</a>
   <button type="button" class="btn" id="btn-sair-topo">Sair</button>
+  <details class="ux-menu-topo">
+    <summary>Menu</summary>
+    <div class="ux-menu-corpo">
+      <a class="btn ghost" href="index.html">Voltar ao app</a>
+      <button type="button" class="btn ghost" id="btn-sair-menu">Sair</button>
+      <p class="hint">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+      <button type="button" class="btn ghost hidden" id="btn-instalar-menu">Instalar a Gestão no celular</button>
+    </div>
+  </details>
 </header>
 <main>
   <div id="instalar-gestao" class="card">

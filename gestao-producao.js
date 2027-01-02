@@ -443,6 +443,8 @@ function desenharEquipesInicio(geral) {
   detalhe.appendChild(botao('Ver esta equipe na produção', () => { telaAtual = 'setores'; desenhar(); }));
 }
 
+let slaAberto = '';
+
 function blocoSla(item) {
   const bloco = document.createElement('article');
   bloco.className = 'ux-sla-card';
@@ -451,8 +453,7 @@ function blocoSla(item) {
   rotulo.textContent = item.setor;
   bloco.appendChild(rotulo);
   const origem = item.manual ? 'ajuste manual' : (item.usouMedia ? 'média dos últimos carros' : 'padrão de 8 horas');
-  bloco.appendChild(paragrafo('Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
-    + (item.mediaRealMin != null ? ' Média: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '')));
+  bloco.appendChild(paragrafo('Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'));
   const nums = document.createElement('div');
   nums.className = 'ux-sla-nums';
   [['Dentro', item.dentro], ['Perto', item.perto], ['Fora', item.atrasado]].forEach((par) => {
@@ -461,6 +462,14 @@ function blocoSla(item) {
     nums.appendChild(seloNum);
   });
   bloco.appendChild(nums);
+  const ajuste = document.createElement('details');
+  ajuste.open = slaAberto === item.setor;
+  ajuste.addEventListener('toggle', () => { if (ajuste.open) slaAberto = item.setor; else if (slaAberto === item.setor) slaAberto = ''; });
+  const resumo = document.createElement('summary');
+  resumo.textContent = 'Ajustar prazo de ' + item.setor;
+  ajuste.appendChild(resumo);
+  ajuste.appendChild(paragrafo('O prazo usa a média dos últimos carros finalizados. Sem carros, vale 8 horas. Salvar horas e minutos passa a valer no lugar da média.'
+    + (item.mediaRealMin != null ? ' Média atual: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '')));
   const campos = document.createElement('div');
   campos.className = 'ux-par';
   const horas = document.createElement('input');
@@ -482,7 +491,7 @@ function blocoSla(item) {
   lm.appendChild(minutos);
   campos.appendChild(lh);
   campos.appendChild(lm);
-  bloco.appendChild(campos);
+  ajuste.appendChild(campos);
   const acoes = document.createElement('div');
   acoes.className = 'ux-acoes';
   if (item.mediaRealMin != null) {
@@ -493,7 +502,8 @@ function blocoSla(item) {
     }));
   }
   acoes.appendChild(botao('Salvar ' + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
-  bloco.appendChild(acoes);
+  ajuste.appendChild(acoes);
+  bloco.appendChild(ajuste);
   return bloco;
 }
 
@@ -1256,6 +1266,7 @@ document.querySelectorAll('#nav-gerente [data-tela]').forEach((el) => {
   el.addEventListener('click', () => { telaAtual = el.getAttribute('data-tela'); desenhar(); });
 });
 $('btn-sair-topo').addEventListener('click', sair);
+if ($('btn-sair-menu')) $('btn-sair-menu').addEventListener('click', sair);
 $('btn-sair-demo').addEventListener('click', () => {
   estado.demonstracao = false;
   estado.papel = '';
@@ -1472,15 +1483,19 @@ function prepararInstalacao() {
     ev.preventDefault();
     pedido = ev;
     if (botao) botao.classList.remove('hidden');
+    if ($('btn-instalar-menu')) $('btn-instalar-menu').classList.remove('hidden');
   });
-  if (botao) botao.addEventListener('click', async () => {
+  async function instalarGestao() {
     if (!pedido) return;
-    botao.disabled = true;
+    if (botao) botao.disabled = true;
     try { await pedido.prompt(); } catch (_) {}
     pedido = null;
-    botao.classList.add('hidden');
-    botao.disabled = false;
-  });
+    if (botao) botao.classList.add('hidden');
+    if ($('btn-instalar-menu')) $('btn-instalar-menu').classList.add('hidden');
+    if (botao) botao.disabled = false;
+  }
+  if (botao) botao.addEventListener('click', instalarGestao);
+  if ($('btn-instalar-menu')) $('btn-instalar-menu').addEventListener('click', instalarGestao);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

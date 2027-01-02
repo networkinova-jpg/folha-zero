@@ -251,7 +251,7 @@
       const grupo = agruparSetor(carro.setor);
       if (!setores[grupo]) setores[grupo] = vazioSetor(grupo);
       const box = setores[grupo];
-      const aberto = !carro.dataTermino && carro.situacao !== 'Finalizado';
+      const aberto = !carro.dataTermino && carro.situacao !== 'Finalizado' && (bruto.status || carro.status || 'ativo') === 'ativo';
       const util = tempoUtil(carro, agora);
       const equipe = bruto.equipeId || bruto.equipe_id || 'sem equipe';
       const email = bruto.prestadorEmail || bruto.prestador_email || '';
