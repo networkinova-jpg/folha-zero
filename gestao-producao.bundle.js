@@ -58,7 +58,7 @@
         function guardarVolta(location2) {
           try {
             const u = new URL(location2.href);
-            sessionStorage.setItem("folhazero_volta", u.pathname);
+            sessionStorage.setItem("folhazero_volta", u.pathname + u.search);
           } catch (_) {
           }
         }
@@ -67,8 +67,9 @@
             const salvo = sessionStorage.getItem("folhazero_volta") || "";
             sessionStorage.removeItem("folhazero_volta");
             if (!salvo || salvo.indexOf("://") >= 0 || salvo.charAt(0) !== "/") return "";
-            const atual = new URL(location2.href).pathname;
-            if (salvo === atual) return "";
+            const atualUrl = new URL(location2.href);
+            const atual = atualUrl.pathname + atualUrl.search;
+            if (salvo === atual || salvo === atualUrl.pathname) return "";
             return salvo;
           } catch (_) {
             return "";
@@ -341,6 +342,176 @@
           recuperarSenha
         };
         root.FolhaAcessoSenha = api;
+        if (typeof module !== "undefined" && module.exports) module.exports = api;
+      })(typeof globalThis !== "undefined" ? globalThis : exports);
+    }
+  });
+
+  // acesso-codigo.js
+  var require_acesso_codigo = __commonJS({
+    "acesso-codigo.js"(exports, module) {
+      (function(root) {
+        const VALIDADE_MS = 24 * 60 * 60 * 1e3;
+        const LIMITE_TENTATIVAS = 5;
+        const LIMITE_GERAL = 40;
+        const BLOQUEIO_MS = 15 * 60 * 1e3;
+        function emailLimpo(valor) {
+          return String(valor || "").trim().toLowerCase();
+        }
+        function codigoLimpo(valor) {
+          return String(valor || "").replace(/\D/g, "");
+        }
+        function emailValido(email) {
+          const texto2 = emailLimpo(email);
+          if (!texto2 || texto2.length > 320 || /\s/.test(texto2)) return false;
+          return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto2);
+        }
+        function mensagem(motivo) {
+          if (motivo === "email_invalido") return "Digite o e-mail do convite.";
+          if (motivo === "codigo_invalido") return "Digite o c\xF3digo de acesso de 6 n\xFAmeros.";
+          if (motivo === "bloqueado") return "Muitas tentativas. Espere um pouco e pe\xE7a um c\xF3digo novo.";
+          if (motivo === "use_google") return "Esta conta j\xE1 existe. Entre com Google e aceite o convite.";
+          if (motivo === "rede") return "N\xE3o foi poss\xEDvel conferir o c\xF3digo agora.";
+          if (motivo === "funcao_ausente") return "A entrada por c\xF3digo ainda n\xE3o foi ligada neste projeto.";
+          return "E-mail ou c\xF3digo inv\xE1lido. Pe\xE7a um c\xF3digo novo ao gestor ou ao Dono.";
+        }
+        function textoWhatsApp(link, email, codigo) {
+          return "Folha Zero Gest\xE3o\nLink: " + String(link || "") + "\nE-mail: " + emailLimpo(email) + "\nC\xF3digo de acesso: " + codigoLimpo(codigo);
+        }
+        function linkWhatsApp(link, email, codigo) {
+          return "https://wa.me/?text=" + encodeURIComponent(textoWhatsApp(link, email, codigo));
+        }
+        async function entrarComCodigo(cfg, email, codigo, slug) {
+          const mail = emailLimpo(email);
+          const digits = codigoLimpo(codigo);
+          if (!emailValido(mail)) return { ok: false, motivo: "email_invalido", mensagem: mensagem("email_invalido") };
+          if (digits.length !== 6) return { ok: false, motivo: "codigo_invalido", mensagem: mensagem("codigo_invalido") };
+          const url = String(cfg && cfg.url || "").replace(/\/$/, "");
+          const chave = cfg && cfg.publishableKey || "";
+          if (!url || !chave || /service_role/i.test(chave)) {
+            return { ok: false, motivo: "rede", mensagem: mensagem("rede") };
+          }
+          try {
+            const resposta = await fetch(url + "/functions/v1/gestao-entrar-codigo", {
+              method: "POST",
+              headers: { "content-type": "application/json", apikey: chave },
+              body: JSON.stringify({ email: mail, codigo: digits, slug: String(slug || "") })
+            });
+            let dados2 = null;
+            try {
+              dados2 = await resposta.json();
+            } catch (_) {
+              dados2 = null;
+            }
+            if (resposta.status === 404) return { ok: false, motivo: "funcao_ausente", mensagem: mensagem("funcao_ausente") };
+            if (!resposta.ok || !dados2 || !dados2.hashed_token) {
+              const motivo = dados2 && dados2.motivo === "bloqueado" ? "bloqueado" : dados2 && dados2.motivo === "use_google" ? "use_google" : "invalido";
+              return { ok: false, motivo, mensagem: mensagem(motivo) };
+            }
+            return { ok: true, hashed_token: dados2.hashed_token };
+          } catch (_) {
+            return { ok: false, motivo: "rede", mensagem: mensagem("rede") };
+          }
+        }
+        const api = {
+          VALIDADE_MS,
+          LIMITE_TENTATIVAS,
+          LIMITE_GERAL,
+          BLOQUEIO_MS,
+          emailLimpo,
+          codigoLimpo,
+          emailValido,
+          mensagem,
+          textoWhatsApp,
+          linkWhatsApp,
+          entrarComCodigo
+        };
+        root.FolhaAcessoCodigo = api;
+        if (typeof module !== "undefined" && module.exports) module.exports = api;
+      })(typeof globalThis !== "undefined" ? globalThis : exports);
+    }
+  });
+
+  // gestao-marca.js
+  var require_gestao_marca = __commonJS({
+    "gestao-marca.js"(exports, module) {
+      (function(root) {
+        const GENERICA = {
+          slug: "",
+          nome: "",
+          logoUrl: "",
+          cor: "#0f5c4a",
+          generica: true
+        };
+        function slugLimpo(valor) {
+          return String(valor || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "");
+        }
+        function slugDaPagina(loc) {
+          const url = loc || {};
+          const busca = new URLSearchParams(url.search || "");
+          const porQuery = slugLimpo(busca.get("e"));
+          if (porQuery) return porQuery;
+          const caminho = String(url.pathname || "");
+          const m = caminho.match(/\/gestao\/([a-z0-9-]+)\/?$/i);
+          return m ? slugLimpo(m[1]) : "";
+        }
+        function corOk(cor) {
+          return /^#[0-9A-Fa-f]{6}$/.test(String(cor || ""));
+        }
+        function marcaPublica(bruto, baseUrl) {
+          const item = bruto && typeof bruto === "object" ? bruto : {};
+          const nome = String(item.nome || "").trim();
+          const cor = corOk(item.cor) ? item.cor : GENERICA.cor;
+          let logo = String(item.logo_url || item.logoUrl || "").trim();
+          if (logo && logo.indexOf("http") !== 0 && logo.indexOf("icons/") !== 0 && baseUrl) {
+            logo = String(baseUrl).replace(/\/$/, "") + "/storage/v1/object/public/" + logo.replace(/^\//, "");
+          }
+          if (!nome) return Object.assign({}, GENERICA);
+          return {
+            slug: slugLimpo(item.slug),
+            nome,
+            logoUrl: logo,
+            cor,
+            generica: false
+          };
+        }
+        function manifesto(marca, inicio) {
+          const m = marca && !marca.generica ? marca : GENERICA;
+          const slug = m.slug || "";
+          return {
+            id: "./gestao.html" + (slug ? "?e=" + slug : ""),
+            name: "Folha Zero Gestao",
+            short_name: "FZ Gestao",
+            description: "Gestao de producao da empresa",
+            lang: "pt-BR",
+            start_url: inicio || "./gestao.html" + (slug ? "?e=" + slug : ""),
+            scope: "./",
+            display: "standalone",
+            background_color: "#eef6f3",
+            theme_color: m.generica ? "#0f5c4a" : m.cor || GENERICA.cor,
+            icons: [
+              { src: "icons/icon-gestao-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+              { src: "icons/icon-gestao-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+            ]
+          };
+        }
+        function linkGestao(origem, slug) {
+          const base = String(origem || "").replace(/\/$/, "");
+          const s = slugLimpo(slug);
+          if (!s) return base + "/gestao.html";
+          return base + "/gestao.html?e=" + encodeURIComponent(s);
+        }
+        function marcaExemplo(slug) {
+          if (slugLimpo(slug) !== "oficina-exemplo") return null;
+          return {
+            slug: "oficina-exemplo",
+            nome: "Oficina Exemplo",
+            logo_url: "icons/logo-oficina-exemplo.png",
+            cor: "#1d4e89"
+          };
+        }
+        const api = { GENERICA, slugLimpo, slugDaPagina, corOk, marcaPublica, manifesto, linkGestao, marcaExemplo };
+        root.FolhaGestaoMarca = api;
         if (typeof module !== "undefined" && module.exports) module.exports = api;
       })(typeof globalThis !== "undefined" ? globalThis : exports);
     }
@@ -22136,10 +22307,14 @@ ${suffix}`;
   // gestao-producao.js
   var import_login_google = __toESM(require_login_google());
   var import_acesso_senha = __toESM(require_acesso_senha());
+  var import_acesso_codigo = __toESM(require_acesso_codigo());
+  var import_gestao_marca = __toESM(require_gestao_marca());
   var import_gestao_producao_logica = __toESM(require_gestao_producao_logica());
   var import_gestao_tela = __toESM(require_gestao_tela());
   var G = globalThis.FolhaLoginGoogle;
   var S = globalThis.FolhaAcessoSenha;
+  var C = globalThis.FolhaAcessoCodigo;
+  var M = globalThis.FolhaGestaoMarca;
   var T = globalThis.FolhaGestaoTela;
   var $ = (id) => document.getElementById(id);
   var CHAVE_APARELHO = "folhazero_teste_dispositivo";
@@ -22151,7 +22326,6 @@ ${suffix}`;
   var filtro = { equipe: "", prestador: "", setor: "", situacao: "", busca: "" };
   var equipeAberta = "";
   var osAberta = "";
-  var toastTimer = 0;
   var conviteGestor = null;
   var esperaGestor = 0;
   var conferindo = false;
@@ -22160,6 +22334,8 @@ ${suffix}`;
   var refreshTimer = 0;
   var atualizando = false;
   var ordemOs = { chave: "recente", dir: -1 };
+  var marcaAtual = M.GENERICA;
+  var codigoGerado = "";
   var periodoEscolhido = "recente";
   var equipeConviteTocada = false;
   function texto(id, valor) {
@@ -22294,14 +22470,6 @@ ${suffix}`;
     if (v.gerente && dados) pintarGerente();
     if (v.prestador) pintarPrestador();
   }
-  function avisar(msg) {
-    const el = $("ux-toast");
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.remove("hidden");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 5e3);
-  }
   function pintarGerente() {
     const geral = T.montarPainel(dados, {});
     const painel = T.montarPainel(dados, filtro);
@@ -22419,21 +22587,24 @@ ${suffix}`;
       bloco.className = "ux-item";
       const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
       const situacao = convite.status === "rascunho" ? "Aguardando aceite do prestador" : convite.status;
-      bloco.appendChild(paragrafo([convite.email, equipeConvite ? equipeConvite.nome : "", situacao, convite.codigo ? "C\xF3digo: " + convite.codigo : ""].filter(Boolean).join(" \xB7 ")));
-      const botaoCopia = botao("Copiar c\xF3digo", async () => {
-        try {
-          await navigator.clipboard.writeText(convite.codigo || "");
-          avisar("Copiado!");
-          botaoCopia.textContent = "Copiado!";
-        } catch (_) {
-          texto("st-convite", "C\xF3digo: " + (convite.codigo || ""));
-        }
-      });
-      if (convite.codigo) bloco.appendChild(botaoCopia);
-      if (convite.status === "rascunho") bloco.appendChild(botao("Cancelar", () => {
-        if (!window.confirm("Cancelar este convite?")) return;
-        cancelarConvite(convite);
-      }));
+      bloco.appendChild(paragrafo([convite.email, equipeConvite ? equipeConvite.nome : "", situacao].filter(Boolean).join(" \xB7 ")));
+      if (convite.status === "rascunho" && convite.codigo) {
+        bloco.appendChild(botao("Copiar c\xF3digo do convite", async () => {
+          try {
+            await navigator.clipboard.writeText(convite.codigo);
+            texto("st-convite", "C\xF3digo do convite copiado. O prestador usa este c\xF3digo em Mais op\xE7\xF5es, na aba Conta. N\xE3o \xE9 o c\xF3digo de acesso de 6 n\xFAmeros.");
+          } catch (_) {
+            texto("st-convite", "C\xF3digo do convite: " + convite.codigo);
+          }
+        }));
+      }
+      if (convite.status === "rascunho") {
+        bloco.appendChild(botao("Gerar c\xF3digo de acesso", () => gerarCodigoPrestador(convite.email)));
+        bloco.appendChild(botao("Cancelar", () => {
+          if (!window.confirm("Cancelar este convite?")) return;
+          cancelarConvite(convite);
+        }));
+      }
       convites.appendChild(bloco);
     });
     const vinculos = limpar("lista-vinculos");
@@ -23272,6 +23443,24 @@ ${suffix}`;
     estado.empresaId = posicao.data.empresa_id || null;
     estado.empresaNome = posicao.data.empresa_nome || "";
     estado.dono = false;
+    const slugPagina = M.slugDaPagina(window.location);
+    if (slugPagina && estado.papel && estado.papel !== "nenhum") {
+      const minha = await chamar("gestao_minha_marca");
+      const slugConta = minha.ok && minha.data && minha.data.slug ? M.slugLimpo(minha.data.slug) : "";
+      if (slugConta && slugConta !== slugPagina) {
+        try {
+          await supabase.auth.signOut({ scope: "local" });
+        } catch (_) {
+        }
+        estado.sessao = false;
+        estado.situacao = "";
+        estado.papel = "nenhum";
+        texto("st-entrada", "Esta conta n\xE3o pertence a esta empresa.");
+        desenhar();
+        return;
+      }
+      if (minha.ok && minha.data) aplicarMarca(M.marcaPublica(Object.assign({ slug: slugConta || slugPagina }, minha.data), FOLHA_ZERO_TESTE.url));
+    }
     if (estado.papel === "gerente" || estado.papel === "gestor" || estado.papel === "equipe" || estado.papel === "lider") {
       conviteGestor = null;
       pararEsperaGestor();
@@ -23505,6 +23694,25 @@ ${suffix}`;
     ev.preventDefault();
     const supabase = cliente();
     if (!supabase) return;
+    const r = await C.entrarComCodigo(FOLHA_ZERO_TESTE, $("acesso-email").value, $("acesso-codigo") && $("acesso-codigo").value, M.slugDaPagina(window.location));
+    if ($("acesso-codigo")) $("acesso-codigo").value = "";
+    if (!r.ok) {
+      texto("st-login", r.mensagem);
+      return;
+    }
+    const { error } = await supabase.auth.verifyOtp({ token_hash: r.hashed_token, type: "magiclink" });
+    if (error) {
+      texto("st-login", "N\xE3o foi poss\xEDvel entrar agora. Pe\xE7a um c\xF3digo novo.");
+      return;
+    }
+    estado.sessao = true;
+    supabaseAtual = supabase;
+    await conferir();
+  });
+  if ($("form-senha")) $("form-senha").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const supabase = cliente();
+    if (!supabase) return;
     const r = await S.entrar(supabase, $("acesso-email").value, $("acesso-senha").value);
     $("acesso-senha").value = "";
     texto("st-login", r.mensagem);
@@ -23513,21 +23721,6 @@ ${suffix}`;
       supabaseAtual = supabase;
       await conferir();
     }
-  });
-  $("btn-criar").addEventListener("click", async () => {
-    const supabase = cliente();
-    if (!supabase) return;
-    G.guardarVolta(window.location);
-    const r = await S.criarConta(supabase, $("acesso-email").value, $("acesso-senha").value, window.location);
-    $("acesso-senha").value = "";
-    texto("st-login", r.mensagem);
-  });
-  $("btn-senha").addEventListener("click", async () => {
-    const supabase = cliente();
-    if (!supabase) return;
-    G.guardarVolta(window.location);
-    const r = await S.recuperarSenha(supabase, $("acesso-email").value, window.location);
-    texto("st-login", r.mensagem);
   });
   $("filtro-equipe").addEventListener("change", () => {
     filtro.equipe = $("filtro-equipe").value;
@@ -23608,9 +23801,10 @@ ${suffix}`;
     salvandoConvite = true;
     b.disabled = true;
     try {
-      let codigo = "exemplo11";
+      let codigoConvite = "";
       if (estado.demonstracao) {
-        dados.convites.push({ id: "local-c", codigo, email, equipe_id: equipe, status: "rascunho" });
+        codigoConvite = "exemplo11";
+        dados.convites.push({ id: "local-c", codigo: codigoConvite, email, equipe_id: equipe, status: "rascunho" });
         desenhar();
       } else {
         const r = await criarChamada(supabaseAtual)("gestao_criar_convite", { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
@@ -23620,13 +23814,13 @@ ${suffix}`;
           await carregarGerente();
           return;
         }
-        codigo = r.data && r.data.codigo;
-        dados.convites = (dados.convites || []).concat([{ id: "novo-" + Date.now(), codigo, email, equipe_id: equipe, status: "rascunho" }]);
+        codigoConvite = r.data && r.data.codigo || "";
+        dados.convites = (dados.convites || []).concat([{ id: "novo-" + Date.now(), codigo: codigoConvite, email, equipe_id: equipe, status: "rascunho" }]);
         desenhar();
         await carregarGerente();
       }
       $("conv-email").value = "";
-      texto("st-convite", (estado.demonstracao ? "Exemplo local. " : "") + "Convite criado para " + email + ". C\xF3digo: " + (codigo || "") + ". Avise o prestador para entrar no app com este e-mail e aceitar na aba Conta; nenhum e-mail foi enviado.");
+      texto("st-convite", (estado.demonstracao ? "Exemplo local. " : "") + "Convite criado para " + email + ". O prestador entra no app com este e-mail e aceita na aba Conta. Se precisar, copie o c\xF3digo do convite. O c\xF3digo de acesso de 6 n\xFAmeros \xE9 outra coisa. Nenhum e-mail foi enviado.");
     } finally {
       salvandoConvite = false;
       b.disabled = false;
@@ -23705,6 +23899,108 @@ ${suffix}`;
       });
     }
   }
+  async function gerarCodigoPrestador(email) {
+    if (estado.demonstracao) {
+      codigoGerado = "123456";
+      texto("st-convite", "Exemplo local. C\xF3digo de acesso: 123456. Copie e envie voc\xEA mesmo.");
+      return;
+    }
+    const r = await criarChamada(supabaseAtual)("gestao_gerar_codigo_acesso", { p_empresa: estado.empresaId, p_email: email });
+    if (!r.ok) {
+      if (r.tipo === "sessao_expirada") return tratar(r.tipo);
+      texto("st-convite", "N\xE3o foi poss\xEDvel gerar o c\xF3digo agora.");
+      return;
+    }
+    codigoGerado = r.data && r.data.codigo || "";
+    const link = M.linkGestao(location.origin + location.pathname.replace(/gestao\.html$/, "").replace(/\/gestao\/?$/, "/"), M.slugDaPagina(location));
+    texto("st-convite", "C\xF3digo de acesso: " + codigoGerado + ". Vale 2 horas. Copie ou abra o WhatsApp. Nada foi enviado sozinho.");
+    const acoes = $("st-convite");
+    if (acoes && acoes.parentElement) {
+      let caixa = $("acoes-codigo-prestador");
+      if (!caixa) {
+        caixa = document.createElement("div");
+        caixa.id = "acoes-codigo-prestador";
+        caixa.className = "actions";
+        acoes.parentElement.appendChild(caixa);
+      }
+      caixa.replaceChildren();
+      caixa.appendChild(botao("Copiar c\xF3digo", async () => {
+        try {
+          await navigator.clipboard.writeText(codigoGerado);
+          texto("st-convite", "C\xF3digo copiado.");
+        } catch (_) {
+          texto("st-convite", "C\xF3digo de acesso: " + codigoGerado);
+        }
+      }));
+      caixa.appendChild(botao("Enviar c\xF3digo no WhatsApp", () => {
+        window.open(C.linkWhatsApp(link, email, codigoGerado), "_blank", "noopener");
+      }));
+    }
+  }
+  function aplicarMarca(marca) {
+    marcaAtual = marca || M.GENERICA;
+    const branded = !marcaAtual.generica;
+    document.body.classList.toggle("marca-empresa", branded);
+    document.documentElement.style.setProperty("--gestao-pri", branded ? marcaAtual.cor : "#0f5c4a");
+    const logo = $("marca-logo");
+    const logoTopo = $("marca-logo-topo");
+    if (logo) {
+      if (branded && marcaAtual.logoUrl) {
+        logo.src = marcaAtual.logoUrl;
+        logo.alt = marcaAtual.nome;
+        logo.classList.remove("hidden");
+      } else {
+        logo.classList.add("hidden");
+      }
+    }
+    if (logoTopo) {
+      if (branded && marcaAtual.logoUrl) {
+        logoTopo.src = marcaAtual.logoUrl;
+        logoTopo.alt = marcaAtual.nome;
+        logoTopo.classList.remove("hidden");
+      } else {
+        logoTopo.classList.add("hidden");
+      }
+    }
+    if ($("marca-empresa")) {
+      texto("marca-empresa", branded ? marcaAtual.nome : "");
+      $("marca-empresa").classList.toggle("hidden", !branded);
+    }
+    texto("marca-topo", branded ? marcaAtual.nome : "Acompanhe os carros da empresa");
+    document.title = branded ? marcaAtual.nome + " \xB7 Folha Zero Gest\xE3o" : "Folha Zero Gestao";
+    const man = $("manifest-gestao");
+    if (man && branded) {
+      const inicio = "./gestao.html?e=" + marcaAtual.slug;
+      const blob = new Blob([JSON.stringify(M.manifesto(marcaAtual, inicio))], { type: "application/manifest+json" });
+      man.href = URL.createObjectURL(blob);
+    }
+  }
+  async function carregarMarca() {
+    const slug = M.slugDaPagina(window.location);
+    if (!slug) {
+      aplicarMarca(M.GENERICA);
+      return;
+    }
+    const local = location.hostname === "127.0.0.1" || location.hostname === "localhost" ? M.marcaExemplo(slug) : null;
+    const supabase = cliente();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.rpc("gestao_marca_por_slug", { p_slug: slug });
+        if (!error && data) {
+          aplicarMarca(M.marcaPublica(Object.assign({ slug }, data), FOLHA_ZERO_TESTE.url));
+          return;
+        }
+      } catch (_) {
+      }
+    }
+    if (local) {
+      aplicarMarca(M.marcaPublica(local, ""));
+      return;
+    }
+    aplicarMarca(M.GENERICA);
+  }
   prepararInstalacao();
-  iniciar();
+  carregarMarca().finally(() => {
+    iniciar();
+  });
 })();

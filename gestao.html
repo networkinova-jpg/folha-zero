@@ -79,8 +79,16 @@ body.ux .ux-chips button.ativo{background:var(--pri);color:#fff}
 body.ux .ux-duas{display:grid;gap:8px}
 @media(min-width:800px){body.ux .ux-duas{grid-template-columns:1fr 1fr}}
 body.ux .ux-priv{background:#f4f6f9}
-body.ux .topbar{background:#0f5c4a}
+body.ux .topbar{background:var(--gestao-pri, #0f5c4a)}
+body.ux.marca-empresa .btn.primary,
+body.ux.marca-empresa .ux-nav .btn.primary{background:var(--gestao-pri, #0f5c4a);color:#fff}
 body.ux .logo{background:#f2b134;color:#0f5c4a}
+.marca-logo{width:72px;height:72px;object-fit:contain;border-radius:16px;margin:0 auto 12px;display:block;background:#fff;border:2px solid var(--acc)}
+.marca-logo-topo{width:28px;height:28px;object-fit:contain;border-radius:8px;background:#fff}
+.marca-empresa{text-align:center;font-weight:800;margin:0 0 8px}
+.marca-rodape{text-align:center;margin-top:14px}
+#form-senha-existente{margin-top:8px}
+#form-senha-existente summary{cursor:pointer;font-weight:700;color:var(--mut)}
 #instalar-gestao{margin:0 0 12px}
 #instalar-gestao .btn{margin-top:8px}
 body.gestao-instalada .ux-voltar-txt{display:none}
@@ -133,7 +141,7 @@ body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;disp
 </head>
 <body class="ux">
 <header class="topbar ux-top">
-  <div class="brand"><span class="logo">FZ</span><div><strong>Folha Zero · Gestão</strong><small>Acompanhe os carros da empresa</small></div></div>
+  <div class="brand"><span class="logo">FZ</span><img id="marca-logo-topo" class="marca-logo-topo hidden" src="icons/icon-gestao-192.png" alt=""><div><strong>Folha Zero · Gestão</strong><small id="marca-topo">Acompanhe os carros da empresa</small></div></div>
   <span id="chip-modo" class="ux-chip">Ao vivo</span>
   <span id="chip-atualizado" class="ux-chip"></span>
   <span id="chip-papel" class="ux-chip"></span>
@@ -156,19 +164,27 @@ body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;disp
     <p class="hint" id="instalar-iphone">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
   </div>
   <section id="tela-entrada" class="card ux-centro">
+    <img id="marca-logo" class="marca-logo hidden" src="icons/icon-gestao-192.png" alt="">
+    <p id="marca-empresa" class="marca-empresa hidden"></p>
     <h2>Entrar na Gestão</h2>
-    <p class="hint">Entre com o Google ou com e-mail e senha.</p>
+    <p class="hint">Use o e-mail do convite e o código de acesso. O Google continua disponível.</p>
     <p id="st-entrada" class="hint"></p>
     <p id="st-carregando" class="carregando" hidden>Carregando a Gestão...</p>
-    <button type="button" class="btn primary big" id="btn-google">Entrar com Google</button>
     <form id="form-entrar">
-      <label>E-mail<input id="acesso-email" type="email" autocomplete="username"></label>
-      <label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label>
+      <label>Digite seu e-mail<input id="acesso-email" type="email" autocomplete="username" inputmode="email"></label>
+      <label>Código de acesso<input id="acesso-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
       <button type="submit" class="btn primary big" id="btn-entrar">Entrar</button>
-      <button type="button" class="btn ghost" id="btn-criar">Criar conta</button>
-      <button type="button" class="btn ghost" id="btn-senha">Esqueci minha senha</button>
     </form>
+    <button type="button" class="btn ghost big" id="btn-google">Entrar com Google</button>
+    <details id="form-senha-existente">
+      <summary>Já tenho senha</summary>
+      <form id="form-senha">
+        <label>Senha<input id="acesso-senha" type="password" autocomplete="current-password"></label>
+        <button type="submit" class="btn ghost big">Entrar com senha</button>
+      </form>
+    </details>
     <p id="st-login" class="hint"></p>
+    <p class="hint marca-rodape">Folha Zero Gestão</p>
     <p class="hint">A demonstração fica só neste navegador e não altera o banco.</p>
     <button type="button" class="btn ghost big" id="btn-demo-entrada">Ver demonstração com dados de exemplo</button>
   </section>
@@ -257,7 +273,7 @@ body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;disp
     </section>
     <section id="tela-equipes" class="hidden">
       <h2>Equipes e convites</h2>
-      <p class="hint">Nenhum e-mail é enviado. Convide pelo e-mail que o prestador usa no app. Ele aceita na aba Conta.</p>
+      <p class="hint">Nenhum e-mail é enviado. Convide pelo e-mail que o prestador usa no app. Ele aceita na aba Conta. O código do convite e o código de acesso são coisas diferentes.</p>
       <article class="ux-item">
         <h3>Equipes</h3>
         <p class="hint">Arraste um prestador para outra equipe, ou use Mover para equipe no celular. Arquivar não apaga o histórico.</p>
@@ -310,6 +326,7 @@ body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;disp
       <div class="hidden">
         <form id="form-codigo">
           <label>Código do convite<input id="codigo-convite" autocomplete="off"></label>
+          <p class="hint">Este código aceita o convite. Não é o código de acesso de 6 números.</p>
           <button type="submit" class="btn primary">Aceitar convite</button>
         </form>
         <p id="st-codigo" class="hint"></p>

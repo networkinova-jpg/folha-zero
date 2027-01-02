@@ -30,7 +30,7 @@
   function guardarVolta(location) {
     try {
       const u = new URL(location.href);
-      sessionStorage.setItem('folhazero_volta', u.pathname);
+      sessionStorage.setItem('folhazero_volta', u.pathname + u.search);
     } catch (_) {}
   }
 
@@ -39,8 +39,9 @@
       const salvo = sessionStorage.getItem('folhazero_volta') || '';
       sessionStorage.removeItem('folhazero_volta');
       if (!salvo || salvo.indexOf('://') >= 0 || salvo.charAt(0) !== '/') return '';
-      const atual = new URL(location.href).pathname;
-      if (salvo === atual) return '';
+      const atualUrl = new URL(location.href);
+      const atual = atualUrl.pathname + atualUrl.search;
+      if (salvo === atual || salvo === atualUrl.pathname) return '';
       return salvo;
     } catch (_) {
       return '';

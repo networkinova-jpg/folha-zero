@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Folha Zero</title>
+<script>
+(function () {
+  var caminho = location.pathname || '';
+  var m = caminho.match(/\/gestao\/([a-z0-9-]+)\/?$/i);
+  if (m) {
+    location.replace(caminho.replace(/\/gestao\/[a-z0-9-]+\/?$/i, '/gestao.html') + '?e=' + encodeURIComponent(m[1]));
+    return;
+  }
+  location.replace('./index.html');
+})();
+</script>
+</head>
+<body>
+<p>Abrindo a página.</p>
+</body>
+</html>
