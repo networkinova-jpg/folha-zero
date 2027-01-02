@@ -31,6 +31,14 @@
       return 'sessao_expirada';
     }
     if (msg.includes('nao_proprietario')) return 'recusa';
+    if (code === 'PGRST202' || msg.includes('pgrst202') || msg.includes('could not find the function') || msg.includes('schema cache')) {
+      return 'sql_ausente';
+    }
+    if (msg.includes('gerente_varias_empresas')) return 'gerente_varias_empresas';
+    if (msg.includes('empresa_arquivada')) return 'empresa_arquivada';
+    if (msg.includes('empresa_ausente')) return 'empresa_ausente';
+    if (msg.includes('pedido_indisponivel')) return 'pedido_indisponivel';
+    if (msg.includes('convite_invalido')) return 'convite_invalido';
     return 'erro_temporario';
   }
 

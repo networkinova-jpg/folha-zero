@@ -18,11 +18,18 @@ let telaAtual = 'inicio';
 let dados = null;
 let filtro = { equipe: '', prestador: '', setor: '', situacao: '', busca: '' };
 let equipeAberta = '';
+let osAberta = '';
 let toastTimer = 0;
 let conviteGestor = null;
 let esperaGestor = 0;
 let conferindo = false;
 let aceitandoGestor = false;
+let atualizadoEm = 0;
+let refreshTimer = 0;
+let atualizando = false;
+let ordemOs = { chave: 'recente', dir: -1 };
+let periodoEscolhido = 'recente';
+let equipeConviteTocada = false;
 
 function texto(id, valor) {
   const el = $(id);
@@ -72,12 +79,42 @@ function aparelhoLocal() {
 function periodoAtual() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   return {
-    inicio: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-01',
-    fim: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(ultimo),
+    inicio: '2000-01-01',
+    fim: '2100-12-31',
+    periodo: periodoEscolhido,
     agora: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes())
   };
+}
+
+function textoAtualizado() {
+  if (!atualizadoEm) return '';
+  const d = new Date(atualizadoEm);
+  const p = (n) => String(n).padStart(2, '0');
+  return 'Atualizado às ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function campoFocado() {
+  const a = document.activeElement;
+  return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+
+function guardarCampos() {
+  return {
+    equipeNome: $('equipe-nome') ? $('equipe-nome').value : '',
+    convEmail: $('conv-email') ? $('conv-email').value : '',
+    convEquipe: $('conv-equipe') ? $('conv-equipe').value : '',
+    busca: $('busca-carro') ? $('busca-carro').value : '',
+    sla: {}
+  };
+}
+
+function restaurarCampos(salvo) {
+  if (!salvo) return;
+  if ($('equipe-nome') && salvo.equipeNome) $('equipe-nome').value = salvo.equipeNome;
+  if ($('conv-email') && salvo.convEmail) $('conv-email').value = salvo.convEmail;
+  if ($('busca-carro') && salvo.busca) $('busca-carro').value = salvo.busca;
+  if ($('conv-equipe') && salvo.convEquipe != null) $('conv-equipe').value = salvo.convEquipe;
 }
 
 async function renovar(supabase) {
@@ -125,6 +162,7 @@ function desenhar() {
     el.classList.toggle('primary', el.getAttribute('data-tela') === telaAtual);
   });
   texto('chip-modo', estado.demonstracao ? 'Demonstração local' : 'Ao vivo');
+  texto('chip-atualizado', v.gerente && !estado.demonstracao ? textoAtualizado() : '');
   texto('chip-papel', v.gerente ? 'Gestor' : (v.dono ? 'Dono' : (v.prestador ? 'Prestador' : '')));
   if (v.gerente && dados) pintarGerente();
   if (v.prestador) pintarPrestador();
@@ -136,13 +174,18 @@ function avisar(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 5000);
 }
 
 function pintarGerente() {
   const geral = T.montarPainel(dados, {});
   const painel = T.montarPainel(dados, filtro);
   texto('st-empresa', (estado.demonstracao ? T.ROTULO_EXEMPLO + ' ' : '') + (dados.empresaNome || 'Sua empresa'));
+  montarChips('chips-periodo', [
+    { valor: 'recente', rotulo: 'Em andamento e 90 dias', ativo: periodoEscolhido === 'recente', aoClicar: () => { periodoEscolhido = 'recente'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } },
+    { valor: 'mes', rotulo: 'Este mês', ativo: periodoEscolhido === 'mes', aoClicar: () => { periodoEscolhido = 'mes'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } },
+    { valor: 'tudo', rotulo: 'Tudo', ativo: periodoEscolhido === 'tudo', aoClicar: () => { periodoEscolhido = 'tudo'; if (dados) dados.periodo = periodoEscolhido; desenhar(); } }
+  ]);
   texto('n-ativos', geral.ativos);
   texto('n-pausados', geral.pausados);
   texto('n-concluidos', geral.concluidos);
@@ -151,6 +194,27 @@ function pintarGerente() {
   texto('n-dentro', geral.dentro);
   texto('n-perto', geral.perto);
   texto('n-media', geral.mediaGeral);
+  const andamento = limpar('lista-andamento');
+  if (andamento) {
+    const abertos = geral.emAndamento || [];
+    if (!abertos.length) andamento.appendChild(paragrafo('Nenhum carro em andamento agora.'));
+    abertos.forEach((carro) => {
+      const bloco = document.createElement('article');
+      bloco.className = 'ux-item';
+      const titulo = document.createElement('b');
+      titulo.textContent = (carro.os || 'Sem OS') + ' · ' + (carro.veiculo || 'Veículo não informado');
+      bloco.appendChild(titulo);
+      bloco.appendChild(paragrafo((carro.setor || '') + ' · ' + (carro.situacao || '') + ' · ' + (carro.prestadorNome || 'Sem nome')));
+      bloco.addEventListener('click', () => {
+        osAberta = carro.os || '';
+        filtro.busca = carro.os || '';
+        if ($('busca-carro')) $('busca-carro').value = filtro.busca;
+        telaAtual = 'setores';
+        desenhar();
+      });
+      andamento.appendChild(bloco);
+    });
+  }
   const setoresInicio = limpar('lista-setores-inicio');
   if (setoresInicio) {
     geral.porSetor.filter((item) => item.setor !== 'Outros' || item.andamento || item.finalizados).forEach((item) => {
@@ -173,7 +237,9 @@ function pintarGerente() {
     });
   }
   const gargalos = limpar('lista-gargalos');
-  gargalos.appendChild(paragrafo('O setor mais parado agora é ' + (geral.gargaloDia || 'sem setor') + '.'));
+  gargalos.appendChild(paragrafo(geral.gargaloDia
+    ? 'O setor mais parado agora é ' + geral.gargaloDia + '.'
+    : 'Nenhum setor parado agora.'));
   preencherFiltros();
   desenharChips();
   const setores = limpar('lista-setores');
@@ -195,47 +261,25 @@ function pintarGerente() {
   });
   const carros = limpar('lista-carros');
   const vazioOs = filtro.setor || filtro.busca || filtro.equipe || filtro.prestador || filtro.situacao ? 'Nenhum carro com esses filtros. Limpe a busca ou toque de novo no setor.' : 'Nenhum carro agora. Quando um prestador lançar, ele aparece aqui.';
-  if (!painel.os.length) carros.appendChild(paragrafo(vazioOs));
-  painel.os.forEach((card) => carros.appendChild(cartaoOs(card)));
-  desenharTabelaOs(painel.os, vazioOs);
+  const osOrdenadas = (painel.os || []).slice().sort((a, b) => String(b.recencia || '').localeCompare(String(a.recencia || '')));
+  if (!osOrdenadas.length) carros.appendChild(paragrafo(vazioOs));
+  osOrdenadas.forEach((card) => carros.appendChild(cartaoOs(card)));
+  desenharTabelaOs(osOrdenadas, vazioOs);
   desenharEquipesInicio(geral);
   const pausas = limpar('lista-pausas');
-  painel.pausas.forEach((item) => {
-    if (!item.qtd && !item.fimExp) return;
-    const extra = item.fimExp ? ' Fora do tempo útil.' : '';
-    pausas.appendChild(paragrafo(item.motivo + ': ' + item.qtd + ' vezes, ' + item.min + ' min.' + extra));
-  });
+  desenharTabelaPausas(pausas, painel.pausas);
   const fora = limpar('lista-fora');
-  if (!painel.fora.length) fora.appendChild(paragrafo('Nenhum carro fora do SLA neste recorte.'));
-  painel.fora.forEach((carro) => {
-    fora.appendChild(paragrafo(carro.os + ' ' + carro.veiculo + ' ' + carro.setor + ' ' + carro.prestadorNome));
-  });
+  desenharTabelaFora(fora, painel.fora);
   const sla = limpar('lista-sla');
-  geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
-  const equipes = limpar('lista-equipes');
-  if (dados.listasIndisponiveis) equipes.appendChild(paragrafo('Não foi possível carregar as equipes agora. Atualize a página para tentar de novo.'));
-  else if (!(dados.equipes || []).length) equipes.appendChild(paragrafo('Nenhuma equipe ainda. Crie a primeira no quadro acima.'));
-  (dados.equipes || []).forEach((equipe) => {
-    const bloco = document.createElement('div');
-    bloco.className = 'ux-linha';
-    const nome = document.createElement('b');
-    nome.textContent = equipe.nome || 'Sem nome';
-    bloco.appendChild(nome);
-    bloco.appendChild(selo(equipe.status === 'ativa' ? 'Ativa' : 'Arquivada'));
-    if (equipe.status === 'ativa') {
-      const acao = botao('Arquivar', () => {
-        if (!window.confirm('Arquivar a equipe ' + (equipe.nome || '') + '?')) return;
-        arquivarEquipe(equipe);
-      });
-      acao.classList.add('ux-arquivar');
-      bloco.appendChild(acao);
-    }
-    equipes.appendChild(bloco);
-  });
+  if (!(campoFocado() && sla && sla.contains(document.activeElement))) {
+    geral.sla.forEach((item) => sla.appendChild(blocoSla(item)));
+  }
+  desenharQuadrosEquipe(painel);
   const convites = limpar('lista-convites');
+  const painelConvites = painel.convites || [];
   if (dados.listasIndisponiveis) convites.appendChild(paragrafo('Não foi possível carregar os convites agora. Atualize a página para tentar de novo.'));
-  else if (!(dados.convites || []).length) convites.appendChild(paragrafo('Nenhum convite ainda. Gere um código e envie ao prestador.'));
-  (dados.convites || []).forEach((convite) => {
+  else if (!painelConvites.length) convites.appendChild(paragrafo('Nenhum convite pendente. Convide o prestador pelo e-mail da conta dele.'));
+  painelConvites.forEach((convite) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-item';
     const equipeConvite = (dados.equipes || []).find((item) => item.id === convite.equipe_id);
@@ -258,11 +302,11 @@ function pintarGerente() {
     convites.appendChild(bloco);
   });
   const vinculos = limpar('lista-vinculos');
-  (dados.vinculos || []).forEach((vinculo) => {
+  (painel.vinculos || []).forEach((vinculo) => {
     const bloco = document.createElement('div');
     bloco.className = 'ux-linha';
     const nome = document.createElement('b');
-    nome.textContent = (vinculo.nome || 'Sem nome') + ' · ' + (vinculo.email || '');
+    nome.textContent = T.nomePrestador(vinculo) + ' · ' + (vinculo.email || '');
     bloco.appendChild(nome);
     bloco.appendChild(selo(vinculo.status || 'sem status'));
     vinculos.appendChild(bloco);
@@ -270,18 +314,21 @@ function pintarGerente() {
   const selectEquipe = $('conv-equipe');
   if (selectEquipe) {
     const atual = selectEquipe.value;
+    const ativas = (dados.equipes || []).filter((equipe) => equipe.status === 'ativa');
     selectEquipe.replaceChildren();
     const vazio = document.createElement('option');
     vazio.value = '';
     vazio.textContent = 'Sem equipe';
     selectEquipe.appendChild(vazio);
-    (dados.equipes || []).filter((equipe) => equipe.status === 'ativa').forEach((equipe) => {
+    ativas.forEach((equipe) => {
       const opcao = document.createElement('option');
       opcao.value = equipe.id;
       opcao.textContent = equipe.nome;
       selectEquipe.appendChild(opcao);
     });
-    selectEquipe.value = atual;
+    if (equipeConviteTocada && [...selectEquipe.options].some((opcao) => opcao.value === atual)) selectEquipe.value = atual;
+    else if (!equipeConviteTocada && ativas.length) selectEquipe.value = ativas[0].id;
+    else selectEquipe.value = '';
   }
 }
 
@@ -302,7 +349,7 @@ function preencherFiltros() {
     (dados.vinculos || []).forEach((item) => {
       const opcao = document.createElement('option');
       opcao.value = item.email;
-      opcao.textContent = (item.nome || 'Sem nome') + ' ' + item.email;
+      opcao.textContent = T.nomePrestador(item) + ' ' + item.email;
       prestador.appendChild(opcao);
     });
   }
@@ -331,7 +378,7 @@ function desenharChips() {
     aoClicar: () => { filtro.prestador = ''; if ($('filtro-prestador')) $('filtro-prestador').value = ''; desenhar(); }
   }].concat((dados.vinculos || []).map((item) => ({
     valor: item.email,
-    rotulo: item.nome || item.email,
+    rotulo: T.nomePrestador(item),
     ativo: filtro.prestador === item.email,
     aoClicar: () => { filtro.prestador = item.email; if ($('filtro-prestador')) $('filtro-prestador').value = item.email; desenhar(); }
   }))));
@@ -396,19 +443,33 @@ function desenharEquipesInicio(geral) {
   detalhe.appendChild(botao('Ver esta equipe na produção', () => { telaAtual = 'setores'; desenhar(); }));
 }
 
+let slaAberto = '';
+
 function blocoSla(item) {
-  const bloco = document.createElement('div');
-  bloco.className = 'ux-item';
+  const bloco = document.createElement('article');
+  bloco.className = 'ux-sla-card';
   const partes = GestoesLogica().partesPrazo(item.prazoHoras);
-  const rotulo = document.createElement('b');
+  const rotulo = document.createElement('h3');
   rotulo.textContent = item.setor;
   bloco.appendChild(rotulo);
-  const media = document.createElement('p');
-  media.className = 'hint';
   const origem = item.manual ? 'ajuste manual' : (item.usouMedia ? 'média dos últimos carros' : 'padrão de 8 horas');
-  media.textContent = 'Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'
-    + (item.mediaRealMin != null ? ' Média: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '');
-  bloco.appendChild(media);
+  bloco.appendChild(paragrafo('Prazo em uso: ' + GestoesLogica().fmtDuracao(Math.round((item.referenciaHoras || 8) * 60)) + ' (' + origem + ').'));
+  const nums = document.createElement('div');
+  nums.className = 'ux-sla-nums';
+  [['Dentro', item.dentro], ['Perto', item.perto], ['Fora', item.atrasado]].forEach((par) => {
+    const seloNum = document.createElement('span');
+    seloNum.textContent = par[0] + ' ' + par[1];
+    nums.appendChild(seloNum);
+  });
+  bloco.appendChild(nums);
+  const ajuste = document.createElement('details');
+  ajuste.open = slaAberto === item.setor;
+  ajuste.addEventListener('toggle', () => { if (ajuste.open) slaAberto = item.setor; else if (slaAberto === item.setor) slaAberto = ''; });
+  const resumo = document.createElement('summary');
+  resumo.textContent = 'Ajustar prazo de ' + item.setor;
+  ajuste.appendChild(resumo);
+  ajuste.appendChild(paragrafo('O prazo usa a média dos últimos carros finalizados. Sem carros, vale 8 horas. Salvar horas e minutos passa a valer no lugar da média.'
+    + (item.mediaRealMin != null ? ' Média atual: ' + GestoesLogica().fmtDuracao(item.mediaRealMin) + ' com ' + (item.amostra || 0) + ' carro(s).' : '')));
   const campos = document.createElement('div');
   campos.className = 'ux-par';
   const horas = document.createElement('input');
@@ -430,24 +491,229 @@ function blocoSla(item) {
   lm.appendChild(minutos);
   campos.appendChild(lh);
   campos.appendChild(lm);
-  bloco.appendChild(campos);
-  bloco.appendChild(paragrafo('Dentro ' + item.dentro + ', perto ' + item.perto + ', fora ' + item.atrasado));
+  ajuste.appendChild(campos);
+  const acoes = document.createElement('div');
+  acoes.className = 'ux-acoes';
   if (item.mediaRealMin != null) {
-    bloco.appendChild(botao('Usar a média', () => {
+    acoes.appendChild(botao('Usar a média', () => {
       const mediaPartes = GestoesLogica().partesPrazo(item.mediaRealMin / 60);
       horas.value = String(mediaPartes.horas);
       minutos.value = String(mediaPartes.minutos);
     }));
   }
-  bloco.appendChild(botao('Salvar ' + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
+  acoes.appendChild(botao('Salvar ' + item.setor, () => salvarSla(item.setor, horas.value, minutos.value)));
+  ajuste.appendChild(acoes);
+  bloco.appendChild(ajuste);
+  return bloco;
+}
+
+function tabelaSimples(colunas, linhas, aoClicar) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ux-tabela-wrap';
+  const tabela = document.createElement('table');
+  tabela.className = 'ux-tabela';
+  const cab = document.createElement('thead');
+  const trh = document.createElement('tr');
+  colunas.forEach((nome) => {
+    const th = document.createElement('th');
+    th.textContent = nome;
+    trh.appendChild(th);
+  });
+  cab.appendChild(trh);
+  tabela.appendChild(cab);
+  const corpo = document.createElement('tbody');
+  linhas.forEach((item) => {
+    const tr = document.createElement('tr');
+    item.valores.forEach((valor) => {
+      const td = document.createElement('td');
+      td.textContent = valor == null ? '' : String(valor);
+      tr.appendChild(td);
+    });
+    if (aoClicar) tr.addEventListener('click', () => aoClicar(item));
+    corpo.appendChild(tr);
+  });
+  tabela.appendChild(corpo);
+  wrap.appendChild(tabela);
+  return wrap;
+}
+
+function desenharTabelaPausas(caixa, pausas) {
+  if (!caixa) return;
+  const linhas = (pausas || []).filter((item) => item.qtd || item.fimExp).map((item) => ({
+    valores: [item.motivo, item.qtd || 0, item.min || 0, (item.porcentagem || 0) + '%', item.fimExp ? 'Fora do tempo útil' : 'Entra no tempo útil']
+  }));
+  if (!linhas.length) {
+    caixa.appendChild(paragrafo('Nenhuma pausa neste recorte.'));
+    return;
+  }
+  caixa.appendChild(tabelaSimples(['Motivo', 'Vezes', 'Minutos', '% do tempo', 'Tempo útil'], linhas));
+  const cartoes = document.createElement('div');
+  cartoes.className = 'ux-cartoes-tabela';
+  (pausas || []).filter((item) => item.qtd || item.fimExp).forEach((item) => {
+    const bloco = document.createElement('article');
+    bloco.className = 'ux-item';
+    const titulo = document.createElement('b');
+    titulo.textContent = item.motivo;
+    bloco.appendChild(titulo);
+    bloco.appendChild(paragrafo((item.qtd || 0) + ' vezes · ' + (item.min || 0) + ' min · ' + (item.porcentagem || 0) + '% do tempo'));
+    bloco.appendChild(paragrafo(item.fimExp ? 'Fora do tempo útil' : 'Entra no tempo útil'));
+    cartoes.appendChild(bloco);
+  });
+  caixa.appendChild(cartoes);
+}
+
+function desenharTabelaFora(caixa, lista) {
+  if (!caixa) return;
+  if (!(lista || []).length) {
+    caixa.appendChild(paragrafo('Nenhum carro fora do SLA neste recorte.'));
+    return;
+  }
+  caixa.appendChild(tabelaSimples(
+    ['OS', 'Veículo', 'Setor', 'Prestador', 'Real vs esperado', 'Atraso'],
+    lista.map((carro) => ({
+      os: carro.os,
+      valores: [
+        carro.os || 'Sem OS',
+        carro.veiculo || '',
+        carro.setor || '',
+        carro.prestadorNome || 'Sem nome',
+        carro.tempo || '',
+        carro.atrasoMin ? GestoesLogica().fmtDuracao(carro.atrasoMin) : ''
+      ]
+    })),
+    (item) => {
+      osAberta = item.os || '';
+      filtro.busca = item.os || '';
+      if ($('busca-carro')) $('busca-carro').value = filtro.busca;
+      telaAtual = 'setores';
+      desenhar();
+    }
+  ));
+  const cartoes = document.createElement('div');
+  cartoes.className = 'ux-cartoes-tabela';
+  lista.forEach((carro) => {
+    const bloco = document.createElement('article');
+    bloco.className = 'ux-item';
+    const titulo = document.createElement('b');
+    titulo.textContent = (carro.os || 'Sem OS') + ' · ' + (carro.veiculo || '');
+    bloco.appendChild(titulo);
+    bloco.appendChild(paragrafo((carro.setor || '') + ' · ' + (carro.prestadorNome || 'Sem nome')));
+    bloco.appendChild(paragrafo((carro.tempo || '') + (carro.atrasoMin ? ' · atraso ' + GestoesLogica().fmtDuracao(carro.atrasoMin) : '')));
+    bloco.addEventListener('click', () => {
+      osAberta = carro.os || '';
+      filtro.busca = carro.os || '';
+      if ($('busca-carro')) $('busca-carro').value = filtro.busca;
+      telaAtual = 'setores';
+      desenhar();
+    });
+    cartoes.appendChild(bloco);
+  });
+  caixa.appendChild(cartoes);
+}
+
+function desenharQuadrosEquipe(painel) {
+  const equipes = limpar('lista-equipes');
+  if (!equipes) return;
+  if (dados.listasIndisponiveis) {
+    equipes.appendChild(paragrafo('Não foi possível carregar as equipes agora. Atualize a página para tentar de novo.'));
+    return;
+  }
+  const ativas = (dados.equipes || []).filter((equipe) => equipe.status === 'ativa');
+  const arquivadas = (dados.equipes || []).filter((equipe) => equipe.status !== 'ativa');
+  if (!ativas.length) equipes.appendChild(paragrafo('Nenhuma equipe ainda. Crie a primeira no quadro acima.'));
+  const vinculos = painel.vinculos || dados.vinculos || [];
+  ativas.concat([{ id: '', nome: 'Sem equipe', status: 'ativa' }]).forEach((equipe) => {
+    const quadro = document.createElement('article');
+    quadro.className = 'ux-quadro';
+    quadro.dataset.equipe = equipe.id || '';
+    quadro.addEventListener('dragover', (ev) => { ev.preventDefault(); quadro.classList.add('alvo'); });
+    quadro.addEventListener('dragleave', () => quadro.classList.remove('alvo'));
+    quadro.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      quadro.classList.remove('alvo');
+      const vinculoId = ev.dataTransfer.getData('text/plain');
+      if (vinculoId) moverPrestador(vinculoId, equipe.id || null);
+    });
+    const topo = document.createElement('div');
+    topo.className = 'ux-linha';
+    const nome = document.createElement('b');
+    nome.textContent = equipe.nome || 'Sem nome';
+    topo.appendChild(nome);
+    if (equipe.id) topo.appendChild(selo('Ativa'));
+    quadro.appendChild(topo);
+    if (equipe.id) {
+      const acoes = document.createElement('div');
+      acoes.className = 'ux-acoes';
+      acoes.appendChild(botao('Editar nome', () => editarNomeEquipe(equipe)));
+      acoes.appendChild(botao('Arquivar', () => {
+        if (!window.confirm('Arquivar a equipe ' + (equipe.nome || '') + '? Os carros e o histórico ficam guardados.')) return;
+        arquivarEquipe(equipe);
+      }));
+      acoes.appendChild(botao('+ Adicionar prestador', () => {
+        if ($('conv-equipe')) $('conv-equipe').value = equipe.id;
+        equipeConviteTocada = true;
+        if ($('conv-email')) $('conv-email').focus();
+        telaAtual = 'equipes';
+      }));
+      quadro.appendChild(acoes);
+    }
+    const idsAtivas = {};
+    ativas.forEach((item) => { idsAtivas[item.id] = true; });
+    const pessoas = vinculos.filter((item) => {
+      if (item.status === 'revogado') return false;
+      const equipePessoa = item.equipe_id || item.equipeId || '';
+      if (!equipe.id) return !equipePessoa || !idsAtivas[equipePessoa];
+      return equipePessoa === equipe.id;
+    });
+    if (!pessoas.length) quadro.appendChild(paragrafo(equipe.id ? 'Nenhum prestador nesta equipe.' : 'Prestadores sem equipe ativa. Dá para mover daqui.'));
+    pessoas.forEach((pessoa) => quadro.appendChild(cartaoPrestador(pessoa, ativas, dados.equipes || [])));
+    equipes.appendChild(quadro);
+  });
+  arquivadas.forEach((equipe) => {
+    const bloco = document.createElement('div');
+    bloco.className = 'ux-item';
+    bloco.appendChild(paragrafo((equipe.nome || 'Sem nome') + ' · Arquivada. O histórico continua guardado.'));
+    equipes.appendChild(bloco);
+  });
+}
+
+function cartaoPrestador(pessoa, equipes, todas) {
+  const equipeAtual = (todas || []).find((item) => item.id === (pessoa.equipe_id || pessoa.equipeId));
+  const bloco = document.createElement('div');
+  bloco.className = 'ux-pessoa';
+  bloco.draggable = true;
+  bloco.addEventListener('dragstart', (ev) => {
+    ev.dataTransfer.setData('text/plain', pessoa.vinculo || pessoa.id || '');
+  });
+  const nome = document.createElement('b');
+  nome.textContent = T.nomePrestador(pessoa);
+  bloco.appendChild(nome);
+  bloco.appendChild(paragrafo(pessoa.email || ''));
+  bloco.appendChild(selo(pessoa.status || 'sem status'));
+  if (equipeAtual && equipeAtual.status !== 'ativa') bloco.appendChild(paragrafo('Estava na equipe ' + equipeAtual.nome + ', arquivada.'));
+  const mover = document.createElement('label');
+  mover.textContent = 'Mover para equipe';
+  const select = document.createElement('select');
+  const vazio = document.createElement('option');
+  vazio.value = '';
+  vazio.textContent = 'Sem equipe';
+  select.appendChild(vazio);
+  (equipes || []).forEach((equipe) => {
+    const opcao = document.createElement('option');
+    opcao.value = equipe.id;
+    opcao.textContent = equipe.nome;
+    select.appendChild(opcao);
+  });
+  select.value = pessoa.equipe_id || pessoa.equipeId || '';
+  select.addEventListener('change', () => moverPrestador(pessoa.vinculo || pessoa.id, select.value || null));
+  mover.appendChild(select);
+  bloco.appendChild(mover);
   return bloco;
 }
 
 function GestoesLogica() {
   return globalThis.FolhaGestaoProducao;
 }
-
-let ordemOs = { chave: 'os', dir: 1 };
 
 function linhaOs(card) {
   const etapas = card.etapas || [];
@@ -462,7 +728,8 @@ function linhaOs(card) {
     tempo: atual.tempo || '',
     sla: card.slaTexto || '',
     pausas: pausas,
-    slaNum: card.slaRealMin == null ? -1 : card.slaRealMin
+    slaNum: card.slaRealMin == null ? -1 : card.slaRealMin,
+    recente: card.recencia || ''
   };
 }
 
@@ -475,8 +742,12 @@ function desenharTabelaOs(lista, vazioTexto) {
   }
   const linhas = lista.map(linhaOs).sort((a, b) => {
     const chave = ordemOs.chave;
-    const va = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? a.slaNum : a.pausas) : String(a[chave] || '');
-    const vb = chave === 'pausas' || chave === 'sla' ? (chave === 'sla' ? b.slaNum : b.pausas) : String(b[chave] || '');
+    const va = chave === 'pausas' || chave === 'sla' || chave === 'recente'
+      ? (chave === 'sla' ? a.slaNum : (chave === 'pausas' ? a.pausas : a.recente))
+      : String(a[chave] || '');
+    const vb = chave === 'pausas' || chave === 'sla' || chave === 'recente'
+      ? (chave === 'sla' ? b.slaNum : (chave === 'pausas' ? b.pausas : b.recente))
+      : String(b[chave] || '');
     if (va < vb) return -1 * ordemOs.dir;
     if (va > vb) return 1 * ordemOs.dir;
     return 0;
@@ -511,6 +782,12 @@ function desenharTabelaOs(lista, vazioTexto) {
       td.textContent = valor;
       tr.appendChild(td);
     });
+    tr.addEventListener('click', () => {
+      osAberta = item.os;
+      filtro.busca = item.os;
+      if ($('busca-carro')) $('busca-carro').value = item.os;
+      desenhar();
+    });
     const tdP = document.createElement('td');
     tdP.className = 'num';
     tdP.textContent = String(item.pausas);
@@ -534,6 +811,7 @@ function cartaoOs(card) {
   bloco.appendChild(veiculo);
   bloco.appendChild(paragrafo('SLA da OS: ' + (card.slaTexto || 'sem cálculo')));
   (card.etapas || []).forEach((etapa) => bloco.appendChild(linhaEtapa(etapa)));
+  if (osAberta && osAberta === card.os) bloco.classList.add('alerta');
   return bloco;
 }
 
@@ -544,8 +822,14 @@ function linhaEtapa(etapa) {
   titulo.textContent = (etapa.setor || 'Setor') + ' · ' + (etapa.prestadorNome || 'Sem prestador');
   linha.appendChild(titulo);
   linha.appendChild(selo(etapa.situacao));
-  linha.appendChild(paragrafo('Início ' + etapa.horaInicioTexto + ' · pausa ' + etapa.horaPausaTexto + ' · término ' + etapa.horaTerminoTexto));
-  linha.appendChild(paragrafo('Tempo útil ' + etapa.tempo));
+  const horarios = [];
+  if (etapa.dataInicio) horarios.push('Início ' + etapa.dataInicio + (etapa.horaInicioTexto ? ' ' + etapa.horaInicioTexto : ''));
+  if (etapa.horaPausaTexto) horarios.push('pausa ' + etapa.horaPausaTexto);
+  if (etapa.dataTermino) horarios.push('término ' + etapa.dataTermino + (etapa.horaTerminoTexto ? ' ' + etapa.horaTerminoTexto : ''));
+  else horarios.push('em aberto');
+  if (!etapa.horaInicio && !etapa.horaTermino) horarios.push('Horário não informado');
+  linha.appendChild(paragrafo(horarios.join(' · ')));
+  if (etapa.tempo && etapa.tempo !== 'Horário não informado') linha.appendChild(paragrafo('Tempo útil ' + etapa.tempo));
   if (String(etapa.tempo || '').indexOf(' de ') >= 0) {
     const barra = document.createElement('div');
     barra.className = 'ux-bar' + (etapa.atrasado ? ' atrasado' : '');
@@ -621,6 +905,7 @@ function pintarPrestador() {
   $('btn-aceitar-gestor').classList.toggle('hidden', !(c && c.situacao === 'convite'));
   $('btn-verificar-gestor').classList.toggle('hidden', !(c && (c.situacao === 'aguardando' || c.situacao === 'erro')));
   $('dica-prestador').classList.toggle('hidden', !!c);
+  if ($('passos-gestor')) $('passos-gestor').classList.toggle('hidden', !c);
   if (!c) return;
   const empresa = c.empresa_nome || 'sua empresa';
   if (c.situacao === 'convite') {
@@ -671,11 +956,17 @@ $('btn-aceitar-gestor').addEventListener('click', async () => {
   }
 });
 $('btn-verificar-gestor').addEventListener('click', verificarGestor);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarGestor(); });
-window.addEventListener('focus', verificarGestor);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  verificarGestor();
+  atualizarAoVivo();
+});
+window.addEventListener('focus', () => { verificarGestor(); atualizarAoVivo(); });
 
 function entrarDemonstracao() {
   dados = T.exemploLocal();
+  dados.periodo = periodoEscolhido;
+  equipeConviteTocada = false;
   filtro = { equipe: '', prestador: '', setor: '', situacao: '', busca: '' };
   equipeAberta = '';
   estado.demonstracao = true;
@@ -699,6 +990,50 @@ async function salvarSla(setor, horas, minutos) {
   const r = await criarChamada(supabase)('gestao_sla_definir', { p_empresa: estado.empresaId, p_setor: setor, p_horas: prazo });
   if (!r.ok) return tratar(r.tipo);
   slaManual[setor] = true;
+  await carregarGerente();
+}
+
+async function editarNomeEquipe(equipe) {
+  const nome = window.prompt('Novo nome da equipe', equipe.nome || '');
+  if (nome == null) return;
+  const limpo = String(nome).trim().replace(/\s+/g, ' ');
+  if (!limpo) { texto('st-equipe', 'Digite o nome da equipe.'); return; }
+  const repetida = (dados.equipes || []).find((item) => item.id !== equipe.id && chaveEquipe(item.nome) === chaveEquipe(limpo));
+  if (repetida) {
+    texto('st-equipe', 'Já existe uma equipe chamada ' + repetida.nome + '. Use outro nome.');
+    return;
+  }
+  if (estado.demonstracao) {
+    equipe.nome = limpo;
+    desenhar();
+    return;
+  }
+  const r = await criarChamada(supabaseAtual)('gestao_renomear_equipe', { p_equipe: equipe.id, p_nome: limpo });
+  if (!r.ok) {
+    if (r.tipo === 'sql_ausente') { texto('st-equipe', 'O banco ainda não aceita renomear equipe. O nome atual continua igual.'); return; }
+    return tratar(r.tipo);
+  }
+  equipe.nome = limpo;
+  desenhar();
+  await carregarGerente();
+}
+
+async function moverPrestador(vinculoId, equipeId) {
+  if (!vinculoId) return;
+  const vinculo = (dados.vinculos || []).find((item) => (item.vinculo || item.id) === vinculoId);
+  if (!vinculo) return;
+  if (estado.demonstracao) {
+    vinculo.equipe_id = equipeId;
+    desenhar();
+    return;
+  }
+  const r = await criarChamada(supabaseAtual)('gestao_mover_prestador', { p_vinculo: vinculoId, p_equipe: equipeId });
+  if (!r.ok) {
+    if (r.tipo === 'sql_ausente') { texto('st-equipe', 'O banco ainda não aceita mover prestador. A equipe atual continua igual.'); return; }
+    return tratar(r.tipo);
+  }
+  vinculo.equipe_id = equipeId;
+  desenhar();
   await carregarGerente();
 }
 
@@ -748,6 +1083,7 @@ async function carregarGerente() {
     inicio: periodo.inicio,
     fim: periodo.fim,
     agora: periodo.agora,
+    periodo: periodoEscolhido,
     carros: carros.data || [],
     vinculos: vinculos.data || [],
     sla: (sla.data || []).map((item) => Object.assign({}, item, { manual: slaManual[item.setor] === true })),
@@ -755,7 +1091,27 @@ async function carregarGerente() {
     convites: listas.ok && listas.data ? (listas.data.convites || []) : [],
     listasIndisponiveis: !listas.ok
   };
+  atualizadoEm = Date.now();
+  const salvo = guardarCampos();
   desenhar();
+  restaurarCampos(salvo);
+}
+
+async function atualizarAoVivo() {
+  if (atualizando || estado.demonstracao || !estado.sessao) return;
+  if (!(estado.papel === 'gerente' || estado.papel === 'gestor' || estado.papel === 'equipe' || estado.papel === 'lider')) return;
+  if (campoFocado()) return;
+  atualizando = true;
+  try {
+    await carregarGerente();
+  } finally {
+    atualizando = false;
+  }
+}
+
+function agendarAtualizacao() {
+  clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => { if (!document.hidden) atualizarAoVivo(); }, 30000);
 }
 
 async function carregarPrestador(posicao) {
@@ -799,6 +1155,7 @@ async function conferirAcesso() {
     conviteGestor = null;
     pararEsperaGestor();
     await carregarGerente();
+    agendarAtualizacao();
     return;
   }
   const eu = await chamar('painel_eu');
@@ -909,6 +1266,7 @@ document.querySelectorAll('#nav-gerente [data-tela]').forEach((el) => {
   el.addEventListener('click', () => { telaAtual = el.getAttribute('data-tela'); desenhar(); });
 });
 $('btn-sair-topo').addEventListener('click', sair);
+if ($('btn-sair-menu')) $('btn-sair-menu').addEventListener('click', sair);
 $('btn-sair-demo').addEventListener('click', () => {
   estado.demonstracao = false;
   estado.papel = '';
@@ -993,6 +1351,7 @@ $('btn-senha').addEventListener('click', async () => {
 });
 $('filtro-equipe').addEventListener('change', () => { filtro.equipe = $('filtro-equipe').value; desenhar(); });
 $('filtro-prestador').addEventListener('change', () => { filtro.prestador = $('filtro-prestador').value; desenhar(); });
+if ($('conv-equipe')) $('conv-equipe').addEventListener('change', () => { equipeConviteTocada = true; });
 let salvandoEquipe = false;
 let salvandoConvite = false;
 
@@ -1035,6 +1394,9 @@ $('form-equipe').addEventListener('submit', async (ev) => {
         await carregarGerente();
         return;
       }
+      const novaId = r.data && (r.data.equipe || r.data.id);
+      dados.equipes = (dados.equipes || []).concat([{ id: novaId || ('nova-' + Date.now()), nome: nome, status: 'ativa' }]);
+      desenhar();
       await carregarGerente();
     }
     $('equipe-nome').value = '';
@@ -1057,7 +1419,7 @@ $('form-convite').addEventListener('submit', async (ev) => {
   try {
     let codigo = 'exemplo11';
     if (estado.demonstracao) {
-      dados.convites.push({ id: 'local-c', codigo: codigo, email: email, status: 'rascunho' });
+      dados.convites.push({ id: 'local-c', codigo: codigo, email: email, equipe_id: equipe, status: 'rascunho' });
       desenhar();
     } else {
       const r = await criarChamada(supabaseAtual)('gestao_criar_convite', { p_empresa: estado.empresaId, p_email: email, p_equipe: equipe });
@@ -1068,6 +1430,8 @@ $('form-convite').addEventListener('submit', async (ev) => {
         return;
       }
       codigo = r.data && r.data.codigo;
+      dados.convites = (dados.convites || []).concat([{ id: 'novo-' + Date.now(), codigo: codigo, email: email, equipe_id: equipe, status: 'rascunho' }]);
+      desenhar();
       await carregarGerente();
     }
     $('conv-email').value = '';
@@ -1119,15 +1483,19 @@ function prepararInstalacao() {
     ev.preventDefault();
     pedido = ev;
     if (botao) botao.classList.remove('hidden');
+    if ($('btn-instalar-menu')) $('btn-instalar-menu').classList.remove('hidden');
   });
-  if (botao) botao.addEventListener('click', async () => {
+  async function instalarGestao() {
     if (!pedido) return;
-    botao.disabled = true;
+    if (botao) botao.disabled = true;
     try { await pedido.prompt(); } catch (_) {}
     pedido = null;
-    botao.classList.add('hidden');
-    botao.disabled = false;
-  });
+    if (botao) botao.classList.add('hidden');
+    if ($('btn-instalar-menu')) $('btn-instalar-menu').classList.add('hidden');
+    if (botao) botao.disabled = false;
+  }
+  if (botao) botao.addEventListener('click', instalarGestao);
+  if ($('btn-instalar-menu')) $('btn-instalar-menu').addEventListener('click', instalarGestao);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

@@ -131,9 +131,23 @@
     return { minutos: Math.max(0, fim - inicio - pausa - fora), horas: true, pausa: pausa, fora: fora };
   }
 
+  function campoData(carro, camel, snake) {
+    const item = carro || {};
+    return item[camel] || item[snake] || '';
+  }
+
   function noPeriodo(carro, inicio, fim) {
-    if (carro.dataTermino) return carro.dataTermino >= inicio && carro.dataTermino <= fim;
-    return !!carro.dataInicio && carro.dataInicio <= fim;
+    const termino = campoData(carro, 'dataTermino', 'data_termino');
+    const comeco = campoData(carro, 'dataInicio', 'data_inicio');
+    if (termino) return termino >= inicio && termino <= fim;
+    if (comeco) return comeco <= fim;
+    return true;
+  }
+
+  function nomeVisivel(nome, email) {
+    const limpo = String(nome || '').trim();
+    if (limpo && limpo.toLowerCase() !== 'sem nome') return limpo;
+    return String(email || '').trim() || 'Sem nome';
   }
 
   function pausaAberta(carro) {
@@ -237,12 +251,12 @@
       const grupo = agruparSetor(carro.setor);
       if (!setores[grupo]) setores[grupo] = vazioSetor(grupo);
       const box = setores[grupo];
-      const aberto = !carro.dataTermino;
+      const aberto = !carro.dataTermino && carro.situacao !== 'Finalizado' && (bruto.status || carro.status || 'ativo') === 'ativo';
       const util = tempoUtil(carro, agora);
       const equipe = bruto.equipeId || bruto.equipe_id || 'sem equipe';
       const email = bruto.prestadorEmail || bruto.prestador_email || '';
       if (!equipes[equipe]) equipes[equipe] = { equipe: equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaMin: 0 };
-      if (!pessoas[email]) pessoas[email] = { email: email, nome: bruto.prestadorNome || bruto.prestador_nome || 'Sem nome', equipe: equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaAberta: false };
+      if (!pessoas[email]) pessoas[email] = { email: email, nome: nomeVisivel(bruto.prestadorNome || bruto.prestador_nome, email), equipe: equipe, andamento: 0, finalizados: 0, tempoUtilMin: 0, comHora: 0, pausaAberta: false };
       if (aberto) { andamento += 1; box.andamento += 1; equipes[equipe].andamento += 1; pessoas[email].andamento += 1; }
       else { finalizados += 1; box.finalizados += 1; equipes[equipe].finalizados += 1; pessoas[email].finalizados += 1; }
       if (carro.situacao === ETAPA) box.etapaAnterior += 1;
@@ -282,8 +296,8 @@
     const listaSetores = SETORES.map((nome) => setores[nome]);
     if (setores[OUTROS] && (setores[OUTROS].andamento || setores[OUTROS].finalizados)) listaSetores.push(setores[OUTROS]);
     const media = (box) => box.comHora ? Math.round(box.tempoUtilMin / box.comHora) : null;
-    let setorMaisParado = SETORES[0];
-    let melhorParado = -1;
+    let setorMaisParado = '';
+    let melhorParado = 0;
     SETORES.concat(setores[OUTROS] ? [OUTROS] : []).forEach((nome) => {
       const box = setores[nome];
       const nota = box.etapaAnterior * 100000 + box.pausaMin;
@@ -346,7 +360,7 @@
   const api = {
     SETORES, OUTROS, MOTIVOS, FIM, ALMOCO, SLA_PADRAO, CAMPOS, PROIBIDOS,
     agruparSetor, fichaPermitida, consentir, revogar, decidirDispositivo, tempoUtil, indicadores,
-    mediaMovel, slaManual, fmtDuracao, prazoDecimal, partesPrazo, tipoFora
+    mediaMovel, slaManual, fmtDuracao, prazoDecimal, partesPrazo, tipoFora, nomeVisivel, noPeriodo
   };
   root.FolhaGestaoProducao = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

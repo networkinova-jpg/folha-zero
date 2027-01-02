@@ -51,6 +51,20 @@ body.ux .ux-par{display:flex;gap:8px;flex-wrap:wrap}
 body.ux .ux-par label{flex:1;min-width:120px}
 body.ux .ux-setor button.alerta{border-color:#f2d08b;background:#fff8eb}
 body.ux .ux-setor button small{display:block;font-weight:600;color:var(--mut);margin-top:6px}
+body.ux .ux-sla{display:grid;gap:10px}
+@media(min-width:900px){body.ux .ux-sla{grid-template-columns:1fr 1fr}}
+body.ux .ux-sla-card{background:#fff;border:1px solid #e6edf5;border-radius:14px;padding:12px}
+body.ux .ux-sla-card h3{margin:0 0 6px;font-size:16px}
+body.ux .ux-sla-nums{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+body.ux .ux-sla-nums span{background:#f4f7f6;border-radius:999px;padding:4px 8px;font-size:12px;font-weight:700}
+body.ux .ux-quadros{display:grid;gap:10px}
+@media(min-width:900px){body.ux .ux-quadros{grid-template-columns:repeat(3,minmax(0,1fr))}}
+body.ux .ux-quadro{background:#f7faf8;border:1px solid #e6edf5;border-radius:14px;padding:12px;min-height:160px}
+body.ux .ux-quadro.alvo{outline:2px dashed #0f5c4a}
+body.ux .ux-pessoa{background:#fff;border-radius:12px;padding:10px;margin:8px 0;box-shadow:0 1px 3px rgba(15,61,94,.08);cursor:grab}
+body.ux .ux-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+body.ux .ux-acoes .btn{width:auto;min-height:40px;padding:8px 10px}
+body.ux .ux-tabela tbody tr{cursor:pointer}
 body.ux .ux-item{background:#fff;border-radius:14px;padding:12px 14px;margin:8px 0;box-shadow:0 1px 3px rgba(15,61,94,.08)}
 body.ux .ux-os{font-size:20px;font-weight:800}
 body.ux .ux-selo{display:inline-block;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:800;margin:4px 4px 0 0;background:#e7eef6;color:var(--pri)}
@@ -71,7 +85,12 @@ body.ux .logo{background:#f2b134;color:#0f5c4a}
 #instalar-gestao .btn{margin-top:8px}
 body.gestao-instalada .ux-voltar-txt{display:none}
 .ux-so-pc{display:none}
-.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff}
+.ux-tabela-wrap{overflow:auto;max-height:70vh;border:1px solid #e6edf5;border-radius:12px;background:#fff;-webkit-overflow-scrolling:touch}
+.ux-cartoes-tabela{display:none}
+@media (max-width:720px){
+  #tela-pausas .ux-tabela-wrap{display:none}
+  #tela-pausas .ux-cartoes-tabela{display:block}
+}
 .ux-tabela{width:100%;border-collapse:collapse;font-size:14px}
 .ux-tabela th,.ux-tabela td{padding:10px 12px;text-align:left;border-bottom:1px solid #edf0f4;vertical-align:top}
 .ux-tabela th{position:sticky;top:0;background:#f4f7f6;z-index:1}
@@ -94,8 +113,21 @@ body.gestao-instalada .ux-voltar-txt{display:none}
   body.ux #instalar-gestao{display:none}
 }
 @media (min-width:1280px){
-  body.ux .ux-setor{grid-template-columns:repeat(10,minmax(0,1fr))}
-  body.ux .ux-setor button{min-height:72px;padding:8px;font-size:13px}
+  body.ux .ux-setor{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.ux .ux-setor button{min-height:88px;padding:12px;font-size:15px}
+}
+body.ux .ux-setor button span,body.ux .ux-setor button small{overflow-wrap:anywhere;white-space:normal}
+body.ux .ux-menu-topo{display:none}
+body.ux .ux-sla-card details{margin:0}
+body.ux .ux-sla-card summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+@media (max-width:720px){
+  body.ux .ux-top .ux-voltar-txt,body.ux .ux-top #btn-sair-topo,body.ux .ux-top .brand small{display:none}
+  body.ux .ux-menu-topo{display:block;margin-left:auto}
+  body.ux .ux-menu-topo summary{list-style:none;background:#fff;color:var(--pri);border-radius:12px;padding:10px 14px;font-weight:800;min-height:44px}
+  body.ux .ux-menu-topo .ux-menu-corpo{position:absolute;right:12px;top:64px;background:#fff;color:var(--txt);border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(15,61,94,.16);z-index:20;min-width:220px}
+  body.ux .ux-menu-topo a,body.ux .ux-menu-topo .btn{display:flex;width:100%;margin-top:6px}
+  body.ux #instalar-gestao{display:none}
+  body.ux .topbar{padding-bottom:8px}
 }
 </style>
 </head>
@@ -103,9 +135,19 @@ body.gestao-instalada .ux-voltar-txt{display:none}
 <header class="topbar ux-top">
   <div class="brand"><span class="logo">FZ</span><div><strong>Folha Zero · Gestão</strong><small>Acompanhe os carros da empresa</small></div></div>
   <span id="chip-modo" class="ux-chip">Ao vivo</span>
+  <span id="chip-atualizado" class="ux-chip"></span>
   <span id="chip-papel" class="ux-chip"></span>
   <a class="ux-voltar-txt" href="index.html">Voltar ao app</a>
   <button type="button" class="btn" id="btn-sair-topo">Sair</button>
+  <details class="ux-menu-topo">
+    <summary>Menu</summary>
+    <div class="ux-menu-corpo">
+      <a class="btn ghost" href="index.html">Voltar ao app</a>
+      <button type="button" class="btn ghost" id="btn-sair-menu">Sair</button>
+      <p class="hint">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+      <button type="button" class="btn ghost hidden" id="btn-instalar-menu">Instalar a Gestão no celular</button>
+    </div>
+  </details>
 </header>
 <main>
   <div id="instalar-gestao" class="card">
@@ -165,12 +207,17 @@ body.gestao-instalada .ux-voltar-txt{display:none}
     <section id="tela-inicio" class="card hidden">
       <h2>Agora na produção</h2>
       <p id="st-empresa" class="hint"></p>
+      <div id="chips-periodo" class="ux-chips"></div>
+      <p class="hint">Carros em andamento aparecem sempre. Os finalizados seguem o período escolhido.</p>
       <div class="ux-kpis">
         <div class="ux-kpi info"><b id="n-ativos">0</b><span>Em andamento</span></div>
         <div class="ux-kpi warn"><b id="n-pausados">0</b><span>Pausados</span></div>
         <div class="ux-kpi err"><b id="n-fora">0</b><span>Atrasados no SLA</span></div>
         <div class="ux-kpi ok"><b id="n-hoje">0</b><span>Finalizados hoje</span></div>
       </div>
+      <h3>Carros em andamento</h3>
+      <p class="hint">O que está aberto agora, do mais recente para o mais antigo.</p>
+      <div id="lista-andamento"></div>
       <h3>Produção por setor</h3>
       <p class="hint">Toque num setor para ver os carros e o andamento da OS.</p>
       <div id="lista-setores-inicio" class="ux-setor"></div>
@@ -200,27 +247,26 @@ body.gestao-instalada .ux-voltar-txt{display:none}
       <p class="hint">Fim de expediente e Almoço/café ficam por último e não entram no tempo útil.</p>
       <div id="lista-pausas"></div>
       <h3>Fora do SLA</h3>
+      <p class="hint">Toque numa linha para abrir a OS. A lista começa pelo maior atraso.</p>
       <div id="lista-fora"></div>
     </section>
     <section id="tela-sla" class="card hidden">
       <h2>SLA</h2>
       <p class="hint">O prazo do setor usa a média dos últimos 10 carros finalizados. Sem carros, o padrão é 8 horas. Se você salvar horas e minutos, esse valor passa a valer.</p>
-      <div id="lista-sla"></div>
+      <div id="lista-sla" class="ux-sla"></div>
     </section>
     <section id="tela-equipes" class="hidden">
       <h2>Equipes e convites</h2>
-      <p class="hint">Nenhum e-mail é enviado. Copie o código e mande você mesmo. Use o e-mail que o prestador usa no app.</p>
+      <p class="hint">Nenhum e-mail é enviado. Convide pelo e-mail que o prestador usa no app. Ele aceita na aba Conta.</p>
       <article class="ux-item">
-        <h3>Criar equipe</h3>
-        <form id="form-equipe">
+        <h3>Equipes</h3>
+        <p class="hint">Arraste um prestador para outra equipe, ou use Mover para equipe no celular. Arquivar não apaga o histórico.</p>
+        <form id="form-equipe" class="ux-par">
           <label>Nome da equipe<input id="equipe-nome" autocomplete="off" placeholder="Ex.: Montagem"></label>
-          <button type="submit" class="btn primary">Criar equipe</button>
+          <button type="submit" class="btn primary">+ Nova equipe</button>
         </form>
         <p id="st-equipe" class="hint" role="status"></p>
-      </article>
-      <article class="ux-item">
-        <h3>Equipes cadastradas</h3>
-        <div id="lista-equipes"></div>
+        <div id="lista-equipes" class="ux-quadros"></div>
       </article>
       <article class="ux-item">
         <h3>Convidar prestador</h3>
@@ -251,6 +297,11 @@ body.gestao-instalada .ux-voltar-txt{display:none}
     <section id="tela-prestador" class="card hidden">
       <h2>Precisa de convite</h2>
       <p id="st-prestador" class="hint" role="status">Esta área é para o gestor. Peça um convite ao gestor da empresa.</p>
+      <ol id="passos-gestor" class="hint hidden">
+        <li>O Dono envia o convite para o seu e-mail.</li>
+        <li>Você toca em Aceitar nesta página.</li>
+        <li>O Dono confirma em Pedidos. A Gestão abre sozinha.</li>
+      </ol>
       <button type="button" class="btn primary big hidden" id="btn-aceitar-gestor">Aceitar</button>
       <button type="button" class="btn ghost hidden" id="btn-verificar-gestor">Verificar agora</button>
       <p id="st-aceite-gestor" class="hint" role="status"></p>

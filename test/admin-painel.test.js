@@ -29,6 +29,9 @@ test('401 e JWT expirado são sessão expirada, recusa e rede ficam à parte', (
   assert.equal(logica.classificarErro({ message: 'sessao_ausente', code: '42501' }), 'sessao_expirada');
   assert.equal(logica.classificarErro({ message: 'nao_proprietario', code: '42501' }), 'recusa');
   assert.equal(logica.classificarErro(new TypeError('Failed to fetch')), 'erro_temporario');
+  assert.equal(logica.classificarErro({ code: 'PGRST202', message: 'Could not find the function public.painel_arquivar_empresa in the schema cache' }), 'sql_ausente');
+  assert.equal(logica.classificarErro({ message: 'gerente_varias_empresas', code: '23514' }), 'gerente_varias_empresas');
+  assert.equal(logica.classificarErro({ message: 'empresa_arquivada', code: '23514' }), 'empresa_arquivada');
   const expirada = logica.vista(true, false, 'inicio', 'sessao_expirada');
   assert.equal(expirada.expirada, true);
   assert.equal(expirada.recusa, false);
@@ -83,9 +86,9 @@ test('a página do painel fica fora do app publicado', () => {
   assert.equal(html.includes('id="gestor-empresa"'), false);
   assert.equal(html.includes('Entraram ou fizeram backup em 30 dias'), true);
   assert.equal(html.includes('Alertas'), true);
-  assert.equal(html.includes('Os detalhes ficam nos menus'), true);
+  assert.equal(html.includes('Toque em Usuários ativos para ver e-mail, papel, empresa e último acesso'), true);
   assert.equal(html.includes('Pessoas cadastradas'), true);
-  assert.equal(html.includes('<small style="display:block">Entraram ou fizeram backup em 30 dias</small>'), true);
+  assert.equal(html.includes('Entraram ou fizeram backup em 30 dias. Toque para ver a lista.'), true);
   assert.equal(html.includes('<small style="display:block">Nos próximos 7 dias</small>'), true);
   assert.equal(html.includes(logica.FRASE_EXPIRADA), true);
   assert.equal(html.includes(logica.FRASE_TEMPORARIO), true);
@@ -113,7 +116,7 @@ test('a página do painel fica fora do app publicado', () => {
   const { JSDOM } = require('jsdom');
   const cartoes = new JSDOM(html);
   const dicas = [...cartoes.window.document.querySelectorAll('.num small')].map((el) => el.textContent);
-  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias']);
+  assert.deepEqual(dicas, ['Entraram ou fizeram backup em 30 dias. Toque para ver a lista.']);
   assert.equal(cartoes.window.getComputedStyle(cartoes.window.document.querySelector('.num small')).display, 'block');
   const dom = new JSDOM('<div id="lista"></div>');
   const nome = dom.window.document.createElement('b');

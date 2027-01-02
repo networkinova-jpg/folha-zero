@@ -4,6 +4,7 @@
   const CHAVE_ESCOLHA = 'folhazero_gestao_escolhas';
   const CHAVE_APARELHO = 'folhazero_gestao_dispositivo';
   const CHAVE_PADRAO = 'folhazero_gestao_padrao';
+  const CHAVE_RETIRADA = 'folhazero_gestao_retiradas';
   const PROIBIDOS = ['valor', 'ajudante', 'desconto', 'quinzena', 'obs', 'observacao', 'aliquota', 'documento', 'empresa'];
 
   const MOTIVOS_GESTAO = [
@@ -127,9 +128,58 @@
     return (entries || []).filter((e) => e && e.id && mapa[e.id] === true).map((e) => e.id);
   }
 
+  function idRetirada(item) {
+    if (typeof item === 'string') return item;
+    if (item && typeof item === 'object' && typeof item.id === 'string') return item.id;
+    return '';
+  }
+
+  function empresaRetirada(item) {
+    if (item && typeof item === 'object' && typeof item.empresa === 'string') return item.empresa;
+    return '';
+  }
+
+  function retiradasDetalhe(storage) {
+    const json = lerJson(storage, CHAVE_RETIRADA, []);
+    if (!Array.isArray(json)) return [];
+    return json.map((item) => {
+      const id = idRetirada(item);
+      if (!id) return null;
+      return { id: id, empresa: empresaRetirada(item) };
+    }).filter(Boolean);
+  }
+
+  function retiradas(storage) {
+    return retiradasDetalhe(storage).map((item) => item.id);
+  }
+
+  function enfileirarRetirada(storage, id, empresa) {
+    if (!id) return retiradas(storage);
+    const atual = retiradasDetalhe(storage);
+    const empresaId = empresa ? String(empresa) : '';
+    const indice = atual.findIndex((item) => item.id === id && (!empresaId || !item.empresa || item.empresa === empresaId));
+    if (indice < 0) atual.push({ id: id, empresa: empresaId });
+    else if (empresaId && !atual[indice].empresa) atual[indice].empresa = empresaId;
+    storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
+    tirarDaFila(storage, id);
+    return atual.map((item) => item.id);
+  }
+
+  function tirarRetirada(storage, id, empresa) {
+    const empresaId = empresa ? String(empresa) : '';
+    const atual = retiradasDetalhe(storage).filter((item) => {
+      if (item.id !== id) return true;
+      if (!empresaId || !item.empresa) return false;
+      return item.empresa !== empresaId;
+    });
+    storage.setItem(CHAVE_RETIRADA, JSON.stringify(atual));
+    return atual.map((item) => item.id);
+  }
+
   const api = {
-    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, PROIBIDOS,
-    fichaEnvio, pausaParaGestao, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados
+    CHAVE_FILA, CHAVE_ESCOLHA, CHAVE_APARELHO, CHAVE_PADRAO, CHAVE_RETIRADA, PROIBIDOS,
+    fichaEnvio, pausaParaGestao, textoProibido, escolhas, marcar, padraoLigado, definirPadrao, compartilharNovos, fila, enfileirar, tirarDaFila, aparelho, idsCompartilhados,
+    retiradas, retiradasDetalhe, enfileirarRetirada, tirarRetirada
   };
   root.FolhaGestaoSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

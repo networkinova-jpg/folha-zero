@@ -581,6 +581,7 @@ async function excluir(id) {
   const ok = await confirmar('Excluir lançamento?', `<p>OS <b>${esc(e.os)}</b> · ${esc(e.veiculo)} (${esc(e.empresa)}).</p><p>Esta ação não pode ser desfeita.</p>`, 'Excluir', 'danger');
   if (!ok) return;
   DB.entries = DB.entries.filter(x => x.id !== id); save(); render(); toast('Lançamento excluído');
+  try { window.dispatchEvent(new CustomEvent('folha-carro-excluido', { detail: { id: id } })); } catch (_) {}
 }
 
 /* ---------- formulário ---------- */
@@ -639,9 +640,17 @@ function resetForm() {
   form.querySelectorAll('label.invalido').forEach(el => el.classList.remove('invalido'));
   $('#btn-salvar').textContent = 'Salvar lançamento';
   $('#lbl-termino').classList.add('hidden'); $('#btn-cancelar-edicao').classList.add('hidden'); $('#btn-reabrir').classList.add('hidden');
+  if ($('#btn-excluir-edicao')) $('#btn-excluir-edicao').classList.add('hidden');
+  form.classList.remove('editando');
   atualizaValorPadraoBtn();
 }
 $('#btn-cancelar-edicao').onclick = () => { resetForm(); show('lista'); };
+if ($('#btn-excluir-edicao')) $('#btn-excluir-edicao').onclick = async () => {
+  const id = $('#f-id').value;
+  if (!id) return;
+  await excluir(id);
+  if (!DB.entries.find(x => x.id === id)) { resetForm(); show('lista'); }
+};
 /* v18: reabrir carro finalizado por engano (apaga término, volta para Em processo e sai da folha enquanto estiver aberto) */
 async function reabrir(id) {
   const e = DB.entries.find(x => x.id === id); if (!e || !e.dataTermino) return false;
@@ -665,6 +674,8 @@ function editar(id) {
   $('#f-hora-inicio').value = e.horaInicio || ''; $('#f-hora-termino').value = e.horaTermino || '';
   $('#form-title').textContent = 'Editar lançamento'; $('#btn-salvar').textContent = 'Salvar alterações';
   $('#lbl-termino').classList.remove('hidden'); $('#btn-cancelar-edicao').classList.remove('hidden'); $('#btn-reabrir').classList.toggle('hidden', !e.dataTermino);
+  if ($('#btn-excluir-edicao')) $('#btn-excluir-edicao').classList.remove('hidden');
+  form.classList.add('editando');
   EDIT_PAUSAS = (e.pausas || []).map(p => Object.assign({}, p)); $('#f-pausas-box').classList.remove('hidden'); renderPausasEditor();
   atualizaValorPadraoBtn();
 }
