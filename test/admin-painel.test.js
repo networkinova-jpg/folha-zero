@@ -29,6 +29,9 @@ test('401 e JWT expirado são sessão expirada, recusa e rede ficam à parte', (
   assert.equal(logica.classificarErro({ message: 'sessao_ausente', code: '42501' }), 'sessao_expirada');
   assert.equal(logica.classificarErro({ message: 'nao_proprietario', code: '42501' }), 'recusa');
   assert.equal(logica.classificarErro(new TypeError('Failed to fetch')), 'erro_temporario');
+  assert.equal(logica.classificarErro({ code: 'PGRST202', message: 'Could not find the function public.painel_arquivar_empresa in the schema cache' }), 'sql_ausente');
+  assert.equal(logica.classificarErro({ message: 'gerente_varias_empresas', code: '23514' }), 'gerente_varias_empresas');
+  assert.equal(logica.classificarErro({ message: 'empresa_arquivada', code: '23514' }), 'empresa_arquivada');
   const expirada = logica.vista(true, false, 'inicio', 'sessao_expirada');
   assert.equal(expirada.expirada, true);
   assert.equal(expirada.recusa, false);

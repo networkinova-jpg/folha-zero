@@ -376,6 +376,14 @@
             return "sessao_expirada";
           }
           if (msg.includes("nao_proprietario")) return "recusa";
+          if (code === "PGRST202" || msg.includes("pgrst202") || msg.includes("could not find the function") || msg.includes("schema cache")) {
+            return "sql_ausente";
+          }
+          if (msg.includes("gerente_varias_empresas")) return "gerente_varias_empresas";
+          if (msg.includes("empresa_arquivada")) return "empresa_arquivada";
+          if (msg.includes("empresa_ausente")) return "empresa_ausente";
+          if (msg.includes("pedido_indisponivel")) return "pedido_indisponivel";
+          if (msg.includes("convite_invalido")) return "convite_invalido";
           return "erro_temporario";
         }
         function empresaAceita(nome) {
@@ -21367,7 +21375,7 @@ ${suffix}`;
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 5e3);
   }
   function selo(status) {
     const s = String(status || "").toLowerCase();
@@ -21484,8 +21492,7 @@ ${suffix}`;
           }
           return { ok: false, tipo: "sessao_expirada" };
         }
-        if (tipo === "recusa" || tipo === "sessao_expirada") return { ok: false, tipo };
-        return { ok: false, tipo: "erro_temporario" };
+        return { ok: false, tipo };
       }
     };
   }
@@ -21673,11 +21680,22 @@ ${suffix}`;
       lista.appendChild(bloco);
     });
   }
+  function fraseFalhaPainel(tipo, sqlAusente, generica) {
+    if (tipo === "sql_ausente") return sqlAusente;
+    if (tipo === "gerente_varias_empresas") return "Essa pessoa j\xE1 gere outra empresa ativa. Suspenda ou arquive a outra antes.";
+    if (tipo === "empresa_arquivada") return "Essa empresa est\xE1 arquivada. Restaure antes de continuar.";
+    if (tipo === "empresa_ausente") return "Empresa n\xE3o encontrada. A lista atual continua igual.";
+    if (tipo === "pedido_indisponivel") return "Esse pedido n\xE3o est\xE1 mais pendente. Atualize a lista.";
+    if (tipo === "convite_invalido") return "Confira o e-mail do convite.";
+    if (tipo === "recusa" || tipo === "sessao_expirada") return "";
+    return generica;
+  }
   function desenharEmpresas(supabase) {
     const caixa = $("lista-empresas");
     caixa.replaceChildren();
     const lista = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status !== "arquivada");
     const arquivadas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status === "arquivada");
+    texto("n-empresas", String(lista.length));
     if (!lista.length) vazio(caixa, "Nenhuma empresa nesta lista.");
     tabelaSimples($("tabela-empresas"), ["Empresa", "Status", "Gestor", "Licen\xE7a"], lista.map((item) => [item.nome || "Sem nome", item.status || "", item.gerente_email || "", item.licenca_validade ? "at\xE9 " + item.licenca_validade : "sem licen\xE7a"]), "Nenhuma empresa nesta lista. Cadastre o nome acima.", (indice) => {
       const item = lista[indice];
@@ -21732,7 +21750,7 @@ ${suffix}`;
       status: item.licenca_status || (item.licenca_validade ? "ativa" : item.degustacao_fim ? "degusta\xE7\xE3o" : "sem prazo"),
       detalhe: item.licenca_validade ? "licen\xE7a at\xE9 " + item.licenca_validade : item.degustacao_fim ? "degusta\xE7\xE3o at\xE9 " + item.degustacao_fim : "Sem prazo definido"
     }));
-    const empresas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome)).map((item) => ({
+    const empresas = cacheListas.empresas.filter((item) => R.empresaAceita(item.nome) && item.status !== "arquivada").map((item) => ({
       titulo: item.nome,
       status: item.licenca_status || (item.licenca_validade ? "ativa" : "sem prazo"),
       detalhe: item.licenca_validade ? "licen\xE7a at\xE9 " + item.licenca_validade : "Sem prazo definido"
@@ -21846,9 +21864,11 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_arquivar_empresa", { p_empresa: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario" || feito.tipo === "sql_ausente") return avisar("O banco ainda n\xE3o aceita arquivar empresa. A lista atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita arquivar empresa. A lista atual continua igual.", "N\xE3o foi poss\xEDvel arquivar agora. A lista atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
+    avisar("Empresa arquivada. Os prestadores continuam ligados at\xE9 sa\xEDrem na aba Conta.");
     await carregar(supabase);
   }
   async function restaurarEmpresa(supabase, item) {
@@ -21862,7 +21882,8 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_restaurar_empresa", { p_empresa: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario" || feito.tipo === "sql_ausente") return avisar("O banco ainda n\xE3o aceita restaurar empresa.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita restaurar empresa.", "N\xE3o foi poss\xEDvel restaurar agora. A empresa continua arquivada.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -21881,7 +21902,8 @@ ${suffix}`;
     }
     const feito = await criarChamada(supabase)("painel_editar_empresa", { p_empresa: item.id, p_nome: String(nome).trim(), p_email: String(email).trim() });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita editar empresa. Os dados atuais continuam iguais.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita editar empresa. Os dados atuais continuam iguais.", "N\xE3o foi poss\xEDvel editar agora. Os dados atuais continuam iguais.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     if (feito.data && feito.data.convite_gestor) {
@@ -21897,7 +21919,8 @@ ${suffix}`;
     if (!supabase) return;
     const feito = await criarChamada(supabase)("painel_editar_convite", { p_convite: item.id, p_email: String(email).trim() });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita editar convite. O convite atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita editar convite. O convite atual continua igual.", "N\xE3o foi poss\xEDvel editar o convite agora. O convite atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -21907,7 +21930,8 @@ ${suffix}`;
     if (!supabase) return;
     const feito = await criarChamada(supabase)("painel_cancelar_convite", { p_convite: item.id });
     if (!feito.ok) {
-      if (feito.tipo === "erro_temporario") return avisar("O banco ainda n\xE3o aceita excluir convite. O convite atual continua igual.");
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita excluir convite. O convite atual continua igual.", "N\xE3o foi poss\xEDvel excluir o convite agora. O convite atual continua igual.");
+      if (frase) return avisar(frase);
       return mostrar(feito.tipo);
     }
     await carregar(supabase);
@@ -21930,7 +21954,11 @@ ${suffix}`;
   async function decidir(supabase, id, aprovar) {
     const chamar = criarChamada(supabase);
     const feito = await chamar("painel_decidir_pedido", { p_pedido: id, p_aprovar: aprovar });
-    if (!feito.ok) return mostrar(feito.tipo);
+    if (!feito.ok) {
+      const frase = fraseFalhaPainel(feito.tipo, "O banco ainda n\xE3o aceita decidir este pedido.", "N\xE3o foi poss\xEDvel decidir agora. O pedido continua pendente.");
+      if (frase) return avisar(frase);
+      return mostrar(feito.tipo);
+    }
     await carregar(supabase);
   }
   async function agir(supabase, nome, args) {
@@ -21969,7 +21997,7 @@ ${suffix}`;
     texto("chip-conta", "Dono");
     texto("n-ativas", "12");
     texto("n-vencem", "2");
-    texto("n-empresas", "3");
+    texto("n-empresas", "2");
     texto("n-alertas", "4");
     const aviso = $("st-demo-painel");
     if (aviso) aviso.classList.remove("hidden");

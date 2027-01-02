@@ -883,7 +883,7 @@
           const limite = /* @__PURE__ */ new Date(fim + "T00:00:00Z");
           limite.setUTCDate(limite.getUTCDate() - 90);
           const inicio = limite.toISOString().slice(0, 10);
-          return ref >= inicio && ref <= fim;
+          return ref >= inicio;
         }
         function montarPainel(dados2, filtro2) {
           const base = dados2 || {};
@@ -22300,7 +22300,7 @@ ${suffix}`;
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 5e3);
   }
   function pintarGerente() {
     const geral = T.montarPainel(dados, {});
@@ -22413,7 +22413,7 @@ ${suffix}`;
     const convites = limpar("lista-convites");
     const painelConvites = painel.convites || [];
     if (dados.listasIndisponiveis) convites.appendChild(paragrafo("N\xE3o foi poss\xEDvel carregar os convites agora. Atualize a p\xE1gina para tentar de novo."));
-    else if (!painelConvites.length) convites.appendChild(paragrafo("Nenhum convite pendente. Gere um c\xF3digo e envie ao prestador."));
+    else if (!painelConvites.length) convites.appendChild(paragrafo("Nenhum convite pendente. Convide o prestador pelo e-mail da conta dele."));
     painelConvites.forEach((convite) => {
       const bloco = document.createElement("div");
       bloco.className = "ux-item";

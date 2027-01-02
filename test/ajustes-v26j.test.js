@@ -145,6 +145,7 @@ test('o recorte recente mantém carro aberto antigo e esconde finalizado antigo'
   assert.equal(tela.noRecorte(aberto, 'recente', '2026-12-27T18:00'), true);
   assert.equal(tela.noRecorte(antigo, 'recente', '2026-12-27T18:00'), false);
   assert.equal(tela.noRecorte(recente, 'recente', '2026-12-27T18:00'), true);
+  assert.equal(tela.noRecorte({ os: 'D', situacao: 'Finalizado', dataInicio: '2026-12-20', dataTermino: '2027-01-10' }, 'recente', '2026-12-27T18:00'), true);
   assert.equal(tela.noRecorte(antigo, 'tudo', '2026-12-27T18:00'), true);
   const painel = tela.montarPainel({
     carros: [aberto, antigo, recente],
@@ -212,6 +213,12 @@ test('a página nova mostra andamento, tabelas, equipes e exclusão visível', (
   assert.equal(admin.includes('Empresas arquivadas'), true);
   assert.equal(painel.includes('Convite em rascunho. Código:'), false);
   assert.equal(sw.includes("const CACHE = 'folha-zero-v26j'"), true);
+  assert.equal(html.includes('Copie o código e mande você mesmo'), false);
+  assert.equal(html.includes('Convide pelo e-mail que o prestador usa no app'), true);
+  assert.equal(conta.includes('Sair desta empresa'), true);
+  assert.equal(conta.includes('empresa_status'), true);
+  assert.equal(painel.includes('fraseFalhaPainel'), true);
+  assert.equal(painel.includes('5000'), true);
   assert.equal(html.includes('\u2014'), false);
   assert.equal(pagina.includes('\u2014'), false);
   assert.equal(conta.includes('\u2014'), false);
